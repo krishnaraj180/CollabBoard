@@ -47,6 +47,7 @@ const env = {
   tenantEnforcement,
   tenantEnforcementOverride: process.env.TENANT_ENFORCEMENT_OVERRIDE === "true",
   redisUrl: process.env.REDIS_URL || "",
+  auditRetentionDays: Number(process.env.AUDIT_RETENTION_DAYS || 365),
 };
 
 function validateStartupEnv() {

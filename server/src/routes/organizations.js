@@ -3,6 +3,7 @@ const { validate } = require("../middleware/validate");
 const organizations = require("../controllers/organizationController");
 const { resolveOrganizationContext } = require("../middleware/organizationContext");
 const roleController = require("../controllers/roleController");
+const auditController = require("../controllers/auditController");
 
 const router = express.Router();
 
@@ -12,6 +13,7 @@ router.post("/invitations/accept", validate(organizations.acceptInvitationSchema
 router.use("/:id", resolveOrganizationContext);
 router.get("/:id", organizations.getOne);
 router.patch("/:id", validate(organizations.updateSchema), organizations.update);
+router.get("/:id/audit", validate(auditController.querySchema), auditController.list);
 router.get("/:id/roles", roleController.list);
 router.post("/:id/roles", validate(roleController.roleCreateSchema), roleController.create);
 router.patch("/:id/roles/:roleId", validate(roleController.roleUpdateSchema), roleController.update);

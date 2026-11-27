@@ -17,6 +17,8 @@ const { sendEmailVerificationEmail } = require("../utils/mailer");
 const Session = require("../models/Session");
 const SecurityEvent = require("../models/SecurityEvent");
 const { revokeSession } = require("../services/realtimeAccess");
+const OrganizationMembership = require("../models/OrganizationMembership");
+const { recordAuditEvent } = require("../services/audit");
 
 function revokeAfterResponse(res, io, sessions) {
   res.once("finish", () => Promise.all(sessions.map((session) => revokeSession(io, session._id))).catch((error) => {
@@ -72,6 +74,12 @@ const emailVerificationSchema = z.object({ body: z.object({ token: z.string().mi
 function hashSessionId(id) { return crypto.createHash("sha256").update(id).digest("hex"); }
 function recordSecurityEvent(req, userId, type) {
   return SecurityEvent.create({ user: userId, type, ipAddress: req.ip || "Unknown location", userAgent: req.get("user-agent") || "Unknown browser" }).catch((error) => console.error("Security event could not be recorded:", error.message));
+}
+
+async function recordAuthAudit(req, userId, action, metadata = {}) {
+  const membership = await OrganizationMembership.findOne({ userId, status: "active" }).sort({ joinedAt: 1 }).lean();
+  if (!membership) return null;
+  return recordAuditEvent({ req, user: { _id: userId }, organizationId: membership.organizationId }, { action, metadata });
 }
 
 async function issueSession(user, req, res, sessionPolicy) {
@@ -130,6 +138,7 @@ const login = asyncHandler(async (req, res) => {
   user.lastSeenAt = new Date();
   await user.save();
   await recordSecurityEvent(req, user._id, "login");
+  await recordAuthAudit(req, user._id, "auth.login");
   const sessionPolicy = rememberMe ? SESSION_POLICIES.REMEMBERED : SESSION_POLICIES.BROWSER;
   await issueSession(user, req, res, sessionPolicy);
   res.json({ user: user.toPublic() });
@@ -148,6 +157,7 @@ const logout = asyncHandler(async (req, res) => {
       if (payload.sid) await Session.deleteOne({ user: payload.sub, sidHash: hashSessionId(payload.sid) });
       await User.findByIdAndUpdate(payload.sub, { $inc: { tokenVersion: 1 } });
       await recordSecurityEvent(req, payload.sub, "logout");
+      await recordAuthAudit(req, payload.sub, "auth.logout");
       notifySessionChange(req, res, payload.sub);
     }
   }
@@ -213,6 +223,7 @@ const deleteSession = asyncHandler(async (req, res) => {
   await session.deleteOne();
   await revokeSession(req.app.get("io"), session._id);
   await recordSecurityEvent(req, req.user._id, "session_revoked");
+  await recordAuthAudit(req, req.user._id, "auth.session_revoked", { targetSessionId: session._id });
   res.json({ ok: true });
 });
 
@@ -231,6 +242,7 @@ const changePassword = asyncHandler(async (req, res) => {
   const sessions = await Session.find({ user: user._id }).select("_id").lean();
   await Session.deleteMany({ user: user._id });
   await recordSecurityEvent(req, user._id, "password_changed");
+  await recordAuthAudit(req, user._id, "auth.password_changed");
   const sessionPolicy = Object.values(SESSION_POLICIES).includes(req.auth?.sessionPolicy)
     ? req.auth.sessionPolicy
     : SESSION_POLICIES.STANDARD;
@@ -271,6 +283,7 @@ const resetPassword = asyncHandler(async (req, res) => {
   const sessions = await Session.find({ user: user._id }).select("_id").lean();
   await Session.deleteMany({ user: user._id });
   await recordSecurityEvent(req, user._id, "password_changed");
+  await recordAuthAudit(req, user._id, "auth.password_changed");
   clearAuthCookie(res);
   notifySessionChange(req, res, user._id);
   revokeAfterResponse(res, req.app.get("io"), sessions);
@@ -282,6 +295,7 @@ const revokeSessions = asyncHandler(async (req, res) => {
   const sessions = await Session.find({ user: req.user._id }).select("_id").lean();
   await Session.deleteMany({ user: req.user._id });
   await recordSecurityEvent(req, req.user._id, "sessions_revoked");
+  await recordAuthAudit(req, req.user._id, "auth.sessions_revoked");
   clearAuthCookie(res);
   notifySessionChange(req, res, req.user._id);
   revokeAfterResponse(res, req.app.get("io"), sessions);

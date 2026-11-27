@@ -25,7 +25,7 @@ const { loadTenantResource } = require("../services/tenantAccess");
 const { activeOrganizationsFor } = require("../services/tenantAccess");
 const { grantUser, revokeUser, roomsForWorkspace, roomsForOrganization } = require("../services/realtimeAccess");
 const { seedSystemRoles } = require("../services/roleService");
-const { recordAdminEvent } = require("../utils/adminEvents");
+const { recordAuditEvent } = require("../services/audit");
 const { log } = require("../utils/logger");
 
 const roles = Organization.ORGANIZATION_ROLES;
@@ -316,6 +316,7 @@ const update = asyncHandler(async (req, res) => {
     organization.settings.defaultTaskCapacity = req.body.defaultTaskCapacity;
   }
   await organization.save();
+  await recordAuditEvent({ req, user: req.user, organization }, { action: "organization.settings_changed", targetType: "Organization", targetId: organization._id, metadata: { changedFields: Object.keys(req.body) } });
   res.json({ organization: await formatOrganization(organization) });
 });
 
@@ -544,6 +545,7 @@ const inviteMember = asyncHandler(async (req, res) => {
     body: `${req.user.name} invited you to join as ${req.body.role.replace(/_/g, " ")}`,
     link: `/app/organizations?invite=${token}`,
   });
+  await recordAuditEvent({ req, user: req.user, organization }, { action: "membership.invited", targetType: "User", targetId: invitee._id, metadata: { targetUserId: invitee._id, role: req.body.role } });
   res.status(201).json({ invitation: publicInvitation(invitation) });
 });
 
@@ -620,6 +622,7 @@ const acceptInvitation = asyncHandler(async (req, res) => {
   }
   const organization = await loadOrganization(invitation.organization, req.user);
   await grantUser(req.app.get("io"), organization._id, req.user._id);
+  await recordAuditEvent({ req, user: req.user, organization }, { action: "membership.accepted", targetType: "OrganizationMembership", targetId: req.user._id, metadata: { targetUserId: req.user._id, role: invitation.role } });
   res.json({ organization: await formatOrganization(organization) });
 });
 
@@ -672,7 +675,7 @@ const updateMember = asyncHandler(async (req, res) => {
     membership.department = member.department;
     membership.title = member.title;
     await membership.save();
-    recordAdminEvent({ organizationId: organization._id, actorId: req.user._id, targetUserId: req.params.userId, action: "role_updated", role: nextRole });
+    await recordAuditEvent({ req, user: req.user, organization }, { action: "membership.role_changed", targetType: "OrganizationMembership", targetId: membership._id, metadata: { targetUserId: req.params.userId, role: nextRole } });
   }
   await organization.save();
   if (changes.role !== undefined) {
@@ -716,6 +719,7 @@ const removeMember = asyncHandler(async (req, res) => {
     { _id: membership._id, status: "active" },
     { $set: { status: "revoked", revokedAt: new Date() } }
   );
+  await recordAuditEvent({ req, user: req.user, organization }, { action: "membership.removed", targetType: "OrganizationMembership", targetId: membership._id, metadata: { targetUserId: req.params.userId } });
   await revokeUser(req.app.get("io"), organization._id, req.params.userId, await roomsForOrganization(organization._id));
   res.json({ organization: await formatOrganization(organization) });
 });
@@ -815,11 +819,13 @@ const linkWorkspace = asyncHandler(async (req, res) => {
   });
   await workspace.save();
   await organization.save();
+  await recordAuditEvent({ req, user: req.user, organization }, { action: "workspace.linked", targetType: "Workspace", targetId: workspace._id, metadata: { workspaceId: workspace._id } });
   const linkedRooms = await roomsForWorkspace(workspace);
   for (const member of workspace.members) {
     const memberId = getMemberUserId(member);
     if (memberId) await grantUser(req.app.get("io"), organization._id, memberId, linkedRooms);
   }
+  await recordAuditEvent({ req, user: req.user, organization }, { action: "workspace.unlinked", targetType: "Workspace", targetId: workspace._id, metadata: { workspaceId: workspace._id } });
   res.json({ organization: await formatOrganization(organization) });
 });
 

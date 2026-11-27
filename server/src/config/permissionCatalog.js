@@ -10,6 +10,7 @@ const PERMISSIONS = Object.freeze([
   "organization:reports",
   "organization:proposals",
   "org.manage_roles",
+  "audit.read",
   "workspace:update",
   "workspace:organization_update",
   "workspace:delete",

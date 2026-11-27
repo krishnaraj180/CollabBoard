@@ -28,6 +28,7 @@ const {
   legacyWorkflowRoleAllowed,
 } = require("../config/workflowPermissions");
 const { log } = require("../utils/logger");
+const { recordAuditEvent } = require("../services/audit");
 
 /* ------------------------------------------------------------------ */
 /* Validation                                                          */
@@ -305,6 +306,7 @@ async function loadProject(req) {
       projectId: String(project._id),
       route: req.originalUrl,
     });
+    if (organization) await recordAuditEvent({ req, user: req.user, organization }, { action: "super_admin.cross_tenant_access", targetType: "Project", targetId: project._id, metadata: { resourceType: "Project", resourceId: project._id, route: req.originalUrl } });
   }
   project._tenantWorkspace = workspace;
   if (!canAccessProject(project, membership, req.user._id) &&
@@ -499,7 +501,7 @@ function assertWorkflowRole(membership, allowedRoles, project, userId, departmen
 }
 
 const transitionWorkflow = asyncHandler(async (req, res) => {
-  const { project, workspace, membership, organizationMembership } = await loadProject(req);
+  const { project, workspace, membership, organization, organizationMembership } = await loadProject(req);
   const transition = WORKFLOW_TRANSITIONS[project.workflowStage];
   const stageActions = project.workflowStage === "qa_testing"
     ? ["pass", "fail"]
@@ -589,6 +591,7 @@ const transitionWorkflow = asyncHandler(async (req, res) => {
     project.completedAt = new Date();
   }
   await project.save();
+  if (organization) await recordAuditEvent({ req, user: req.user, organization }, { action: "workflow.transitioned", targetType: "Project", targetId: project._id, metadata: { projectId: project._id, fromStage: priorStage, toStage: nextStage, action: req.body.action } });
 
   const populated = await project.populate([
     { path: "projectManager", select: USER_FIELDS },
@@ -1060,6 +1063,7 @@ const removeProject = asyncHandler(async (req, res) => {
   await Sprint.deleteMany({ project: project._id });
   await Activity.deleteMany({ project: project._id });
   await project.deleteOne();
+  if (workspace.organizationId) await recordAuditEvent({ req, user: req.user, organization: await Organization.findById(workspace.organizationId), metadata: { projectId: project._id }, action: "project.deleted", targetType: "Project", targetId: project._id });
   emitToProjectWorkspace(io, workspace.members, project, "project:deleted", { projectId: String(project._id) });
   await logActivity(io, {
     workspace: workspace._id,
@@ -1083,6 +1087,7 @@ const archiveProject = asyncHandler(async (req, res) => {
     project.archivedAt = new Date();
     project.archivedBy = req.user._id;
     await project.save();
+    if (workspace.organizationId) await recordAuditEvent({ req, user: req.user, organization: await Organization.findById(workspace.organizationId), action: "project.archived", targetType: "Project", targetId: project._id, metadata: { projectId: project._id } });
   }
   emitToProjectWorkspace(req.app.get("io"), workspace.members, project, "project:updated", { project: project.toObject() });
   res.json({ project });
@@ -1095,6 +1100,7 @@ const restoreProject = asyncHandler(async (req, res) => {
   project.archivedAt = null;
   project.archivedBy = null;
   await project.save();
+  if (workspace.organizationId) await recordAuditEvent({ req, user: req.user, organization: await Organization.findById(workspace.organizationId), action: "project.restored", targetType: "Project", targetId: project._id, metadata: { projectId: project._id } });
   emitToProjectWorkspace(req.app.get("io"), workspace.members, project, "project:updated", { project: project.toObject() });
   res.json({ project });
 });
