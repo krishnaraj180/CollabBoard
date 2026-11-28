@@ -28,6 +28,10 @@ router.put("/:id/members/:userId/role", validate(roleController.roleAssignmentSc
 router.get("/:id/proposals", organizations.listProposals);
 router.post("/:id/proposals", validate(organizations.proposalCreateSchema), organizations.createProposal);
 router.post("/:id/proposals/:proposalId/decision", validate(organizations.proposalDecisionSchema), organizations.decideProposal);
+router.post("/:id/proposals/:proposalId/super-admin-decision", validate(organizations.superAdminProposalDecisionSchema), (req, res, next) => {
+  req.superAdminProposalDecision = true;
+  return organizations.decideProposal(req, res, next);
+});
 router.post("/:id/locations", validate(organizations.locationCreateSchema), organizations.createLocation);
 router.patch("/:id/locations/:locationId", validate(organizations.locationUpdateSchema), organizations.updateLocation);
 router.delete("/:id/locations/:locationId", validate(organizations.locationDeleteSchema), organizations.removeLocation);

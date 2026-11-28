@@ -179,6 +179,17 @@ const proposalDecisionSchema = z.object({
     message: "Select at least one location for an approved project",
   }),
 });
+const superAdminProposalDecisionSchema = z.object({
+  params: z.object({ id: z.string(), proposalId: z.string() }),
+  body: z.object({
+    action: z.enum(["approve", "reject"]),
+    locationIds: z.array(z.string()).max(50).optional().default([]),
+    note: z.string().trim().max(1000).optional().default(""),
+    reason: z.string().trim().min(1).max(1000),
+  }).strict().refine(({ action, locationIds }) => action !== "approve" || locationIds.length > 0, {
+    message: "Select at least one location for an approved project",
+  }),
+});
 
 function assertObjectId(value, label) {
   if (!mongoose.isValidObjectId(value)) throw new AppError(`Invalid ${label}`, 400);
@@ -444,7 +455,22 @@ const createProposal = asyncHandler(async (req, res) => {
 
 const decideProposal = asyncHandler(async (req, res) => {
   const organization = await loadOrganization(req.params.id, req.user);
-  await requireOrganizationPermission(organization, req.user, "organization:update");
+  const superAdminPath = req.superAdminProposalDecision === true;
+  if (req.user.platformRole === "super_admin" && !superAdminPath) throw new AppError("Super Admin proposal decisions require the audited platform path", 403);
+  if (superAdminPath) {
+    if (req.user.platformRole !== "super_admin") throw new AppError("Super Admin access required", 403);
+    log("warn", "super_admin.proposal_decision", {
+      requestId: req.id || null,
+      userId: String(req.user._id),
+      organizationId: String(organization._id),
+      proposalId: String(req.params.proposalId),
+      action: req.body.action,
+      reason: req.body.reason,
+      route: req.originalUrl,
+    });
+  } else {
+    await requireOrganizationPermission(organization, req.user, "organization:update");
+  }
   assertObjectId(req.params.proposalId, "proposal id");
   let proposal = await ProjectProposal.findOne({
     _id: req.params.proposalId,
@@ -462,6 +488,7 @@ const decideProposal = asyncHandler(async (req, res) => {
       { new: true, runValidators: true }
     );
     if (!proposal) throw new AppError("This project proposal has already been decided", 409);
+    if (superAdminPath) await recordAuditEvent({ req, user: req.user, organization }, { action: "super_admin.proposal_decision", targetType: "ProjectProposal", targetId: proposal._id, metadata: { proposalId: proposal._id, action: req.body.action, reason: req.body.reason } });
     await notifyUsers(req.app.get("io"), [proposal.submittedBy], {
       resource: organization,
       type: "project.proposal",
@@ -521,6 +548,7 @@ const decideProposal = asyncHandler(async (req, res) => {
     proposal.projects = projects.map((project) => project._id);
     proposal.decision = { action: "approved", actor: req.user._id, note: req.body.note };
     await proposal.save();
+    if (superAdminPath) await recordAuditEvent({ req, user: req.user, organization }, { action: "super_admin.proposal_decision", targetType: "ProjectProposal", targetId: proposal._id, metadata: { proposalId: proposal._id, action: req.body.action, reason: req.body.reason } });
   } catch (error) {
     await Project.deleteMany({ proposal: proposal._id });
     await ProjectProposal.updateOne(
@@ -1071,6 +1099,7 @@ module.exports = {
   locationDeleteSchema,
   proposalCreateSchema,
   proposalDecisionSchema,
+  superAdminProposalDecisionSchema,
   inviteSchema,
   bulkInviteSchema,
   acceptInvitationSchema,

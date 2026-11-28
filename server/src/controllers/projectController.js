@@ -502,6 +502,9 @@ function assertWorkflowRole(membership, allowedRoles, project, userId, departmen
 
 const transitionWorkflow = asyncHandler(async (req, res) => {
   const { project, workspace, membership, organization, organizationMembership } = await loadProject(req);
+  if (req.user.platformRole === "super_admin" && !memberOf(workspace, req.user._id)) {
+    throw new AppError("Super Admin must be a normal workspace member to transition workflow", 403);
+  }
   const transition = WORKFLOW_TRANSITIONS[project.workflowStage];
   const stageActions = project.workflowStage === "qa_testing"
     ? ["pass", "fail"]

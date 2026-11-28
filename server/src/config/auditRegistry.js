@@ -26,6 +26,7 @@ const ACTIONS = Object.freeze({
   "auth.sessions_revoked": [],
   "auth.password_changed": [],
   "super_admin.cross_tenant_access": ["resourceType", "resourceId", "route"],
+  "super_admin.proposal_decision": ["proposalId", "action", "reason"],
   "audit.retention_cleanup": ["deletedCount", "retentionDays"],
 });
 
