@@ -4,12 +4,18 @@ const organizations = require("../controllers/organizationController");
 const { resolveOrganizationContext } = require("../middleware/organizationContext");
 const roleController = require("../controllers/roleController");
 const auditController = require("../controllers/auditController");
+const rateLimit = require("express-rate-limit");
+
+const invitationRateLimit = rateLimit({ windowMs: 15 * 60 * 1000, max: 30, standardHeaders: true, legacyHeaders: false, message: { error: "Too many invitation requests, try again later" } });
 
 const router = express.Router();
 
 router.post("/", validate(organizations.createSchema), organizations.create);
 router.get("/", organizations.list);
 router.post("/invitations/accept", validate(organizations.acceptInvitationSchema), organizations.acceptInvitation);
+router.post("/:id/suspend", organizations.suspendOrganization);
+router.post("/:id/reinstate", organizations.reinstateOrganization);
+router.get("/:id/export", organizations.exportOrganization);
 router.use("/:id", resolveOrganizationContext);
 router.get("/:id", organizations.getOne);
 router.patch("/:id", validate(organizations.updateSchema), organizations.update);
@@ -26,9 +32,15 @@ router.post("/:id/locations", validate(organizations.locationCreateSchema), orga
 router.patch("/:id/locations/:locationId", validate(organizations.locationUpdateSchema), organizations.updateLocation);
 router.delete("/:id/locations/:locationId", validate(organizations.locationDeleteSchema), organizations.removeLocation);
 router.get("/:id/workload", organizations.workload);
-router.post("/:id/invitations", validate(organizations.inviteSchema), organizations.inviteMember);
+router.post("/:id/invitations", invitationRateLimit, validate(organizations.inviteSchema), organizations.inviteMember);
+router.post("/:id/invitations/bulk", invitationRateLimit, validate(organizations.bulkInviteSchema), organizations.bulkInvite);
 router.get("/:id/invitations", organizations.listInvitations);
 router.delete("/:id/invitations/:invitationId", organizations.revokeInvitation);
+router.post("/:id/invitations/:invitationId/resend", invitationRateLimit, organizations.resendInvitation);
+router.post("/:id/members/bulk", validate(organizations.bulkMemberSchema), organizations.bulkMemberAction);
+router.post("/:id/members/:userId/suspend", organizations.suspendMember);
+router.post("/:id/members/:userId/reinstate", organizations.reinstateMember);
+router.patch("/:id/members/:userId/status", validate(organizations.memberStatusSchema), organizations.updateMemberStatus);
 router.patch("/:id/members/:userId", validate(organizations.memberUpdateSchema), organizations.updateMember);
 router.delete("/:id/members/:userId", organizations.removeMember);
 router.post("/:id/departments", validate(organizations.departmentCreateSchema), organizations.createDepartment);
