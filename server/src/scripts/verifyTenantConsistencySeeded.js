@@ -9,7 +9,9 @@ const Notification = require("../models/Notification");
 const { buildReport, hasMismatches } = require("./verifyTenantConsistency");
 
 async function main() {
-  const mongo = await MongoMemoryServer.create();
+  const mongo = await MongoMemoryServer.create({
+    binary: { version: process.env.MONGOMS_VERSION || "7.0.24" },
+  });
   try {
     await mongoose.connect(mongo.getUri("collabboard-consistency"));
     const organizationId = new mongoose.Types.ObjectId();
