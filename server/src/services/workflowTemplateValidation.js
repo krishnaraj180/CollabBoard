@@ -14,6 +14,7 @@ function validateWorkflowTemplate(template) {
     }
     stages.set(stage.key, stage);
   }
+  if (template.changeRequestApprovalStage && !stages.has(template.changeRequestApprovalStage)) throw new TypeError("Workflow change-request approval stage is unknown");
   const edges = new Map([...stages.keys()].map((key) => [key, []]));
   for (const stage of template.stages) {
     for (const transition of stage.allowedTransitions || []) {

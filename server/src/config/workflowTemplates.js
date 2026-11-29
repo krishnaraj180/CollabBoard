@@ -97,10 +97,10 @@ const agencyStages = [
 }));
 
 const SYSTEM_WORKFLOW_TEMPLATES = Object.freeze([
-  { key: "software_delivery", name: "Software Delivery", version: 1, stages: softwareDeliveryStages },
-  { key: "simple", name: "Simple", version: 1, stages: simpleStages },
-  { key: "marketing_campaign", name: "Marketing Campaign", version: 1, stages: marketingStages },
-  { key: "agency_client_project", name: "Agency Client Project", version: 1, stages: agencyStages },
+  { key: "software_delivery", name: "Software Delivery", version: 1, changeRequestApprovalStage: "executive_review", stages: softwareDeliveryStages },
+  { key: "simple", name: "Simple", version: 1, changeRequestApprovalStage: "planning", stages: simpleStages },
+  { key: "marketing_campaign", name: "Marketing Campaign", version: 1, changeRequestApprovalStage: "review", stages: marketingStages },
+  { key: "agency_client_project", name: "Agency Client Project", version: 1, changeRequestApprovalStage: "proposal", stages: agencyStages },
 ].map((template) => validateWorkflowTemplate(template)));
 
 module.exports = { SYSTEM_WORKFLOW_TEMPLATES, softwareDeliveryStages };

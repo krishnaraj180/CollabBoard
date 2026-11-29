@@ -18,9 +18,10 @@ const createSchema = z.object({
     startsAt: z.string().datetime(),
     endsAt: z.string().datetime(),
   }).strict(),
+  query: z.object({}).strict(),
 }).strict();
 
-const revokeSchema = z.object({ params: z.object({ id: z.string(), delegationId: z.string() }).strict(), body: z.object({}).strict().optional().default({}) }).strict();
+const revokeSchema = z.object({ params: z.object({ id: z.string(), delegationId: z.string() }).strict(), body: z.object({}).strict().optional().default({}), query: z.object({}).strict() }).strict();
 
 function parseWorkflowPermission(permission) {
   const match = /^workflow:([^:]+):([^:]+)$/.exec(permission);

@@ -103,6 +103,7 @@ const workflowTransitionSchema = z.object({
     stepsToReproduce: z.string().max(4000).optional().default(""),
     qaRunLink: z.string().url().max(500).optional().default(""),
   }).strict()),
+  query: z.object({}).strict(),
 }).strict();
 
 const taskCreateSchema = z.object({

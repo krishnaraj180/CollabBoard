@@ -40,6 +40,7 @@ const cloneSchema = z.object({
 const updateSchema = z.object({
   name: z.string().trim().min(1).max(120).optional(),
   loopThreshold: z.number().int().min(1).max(100).optional(),
+  changeRequestApprovalStage: z.string().trim().min(1).max(80).optional(),
   stages: z.array(stageSchema).min(1).max(100).optional(),
 }).strict().refine((body) => body.name || body.stages, { message: "Provide a name or stages" });
 
@@ -68,6 +69,7 @@ const clone = asyncHandler(async (req, res) => {
     name: req.body.name || source.name,
     version: 1,
     loopThreshold: source.loopThreshold || 3,
+    changeRequestApprovalStage: source.changeRequestApprovalStage,
     stages: source.stages.map((stage) => stage.toObject ? stage.toObject() : stage),
     sourceTemplateId: source._id,
     sourceTemplateKey: source.key,
@@ -85,9 +87,11 @@ const update = asyncHandler(async (req, res) => {
   const template = await WorkflowTemplate.findOne({ _id: req.params.templateId, organizationId: req.organization._id });
   if (!template || template.isSystem || template.readOnly) throw new AppError("Workflow template not found", 404);
   const nextStages = req.body.stages || template.stages;
-  validateWorkflowTemplate({ ...template.toObject(), stages: nextStages });
+  validateWorkflowTemplate({ ...template.toObject(), stages: nextStages, changeRequestApprovalStage: req.body.changeRequestApprovalStage || template.changeRequestApprovalStage });
   template.history.push({ version: template.version, stages: template.stages, changedAt: new Date(), changedBy: req.user._id });
   if (req.body.name) template.name = req.body.name;
+  if (req.body.loopThreshold !== undefined) template.loopThreshold = req.body.loopThreshold;
+  if (req.body.changeRequestApprovalStage) template.changeRequestApprovalStage = req.body.changeRequestApprovalStage;
   if (req.body.stages) template.stages = req.body.stages;
   template.version += 1;
   await template.save();
