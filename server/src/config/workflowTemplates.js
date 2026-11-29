@@ -40,6 +40,7 @@ const softwareDeliveryStages = [
     allowedTransitions: actions.map(([action, targetStage, requiresNote]) => ({ action, targetStage, requiresNote })),
     optional: false,
     skippable: false,
+    allowedRoles: [...new Set((transition?.roles || []).concat(key === "qa_testing" || key === "code_review" ? ["engineering_manager", "team_lead"] : []))],
   };
 });
 
