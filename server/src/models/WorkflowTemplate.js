@@ -38,6 +38,7 @@ const workflowTemplateSchema = new mongoose.Schema({
   key: { type: String, required: true, trim: true, maxlength: 100 },
   name: { type: String, required: true, trim: true, maxlength: 120 },
   version: { type: Number, required: true, min: 1, default: 1 },
+  loopThreshold: { type: Number, min: 1, default: 3 },
   stages: { type: [stageSchema], required: true, validate: [(value) => value.length > 0, "A workflow template requires at least one stage"] },
   isSystem: { type: Boolean, default: false, immutable: true },
   readOnly: { type: Boolean, default: false, immutable: true },

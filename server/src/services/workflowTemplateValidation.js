@@ -2,6 +2,7 @@ const { isKnownPermission } = require("../config/permissionCatalog");
 
 function validateWorkflowTemplate(template) {
   if (!template || !Array.isArray(template.stages) || template.stages.length === 0) throw new TypeError("A workflow template requires stages");
+  if (template.loopThreshold !== undefined && (!Number.isInteger(template.loopThreshold) || template.loopThreshold < 1)) throw new TypeError("Workflow loopThreshold must be a positive integer");
   const stages = new Map();
   for (const stage of template.stages) {
     if (!stage?.key || stages.has(stage.key)) throw new TypeError(`Workflow stage keys must be unique: ${stage?.key || "missing"}`);

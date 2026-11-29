@@ -36,6 +36,7 @@ const cloneSchema = z.object({
 }).strict().refine((body) => body.sourceTemplateId || body.sourceTemplateKey, { message: "sourceTemplateId or sourceTemplateKey is required" });
 const updateSchema = z.object({
   name: z.string().trim().min(1).max(120).optional(),
+  loopThreshold: z.number().int().min(1).max(100).optional(),
   stages: z.array(stageSchema).min(1).max(100).optional(),
 }).strict().refine((body) => body.name || body.stages, { message: "Provide a name or stages" });
 
@@ -63,6 +64,7 @@ const clone = asyncHandler(async (req, res) => {
     key,
     name: req.body.name || source.name,
     version: 1,
+    loopThreshold: source.loopThreshold || 3,
     stages: source.stages.map((stage) => stage.toObject ? stage.toObject() : stage),
     sourceTemplateId: source._id,
     sourceTemplateKey: source.key,

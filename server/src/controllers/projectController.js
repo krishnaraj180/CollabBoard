@@ -97,6 +97,9 @@ const workflowTransitionSchema = z.object({
     expectedVersion: z.number().int().min(0).optional(),
     idempotencyKey: z.string().trim().min(1).max(200).optional(),
     acknowledgeWarnings: z.boolean().optional().default(false),
+    severity: z.enum(["low", "medium", "high", "critical"]).optional().default("medium"),
+    stepsToReproduce: z.string().max(4000).optional().default(""),
+    qaRunLink: z.string().url().max(500).optional().default(""),
   }).strict()),
 }).strict();
 
@@ -723,6 +726,16 @@ const transitionWorkflow = asyncHandler(async (req, res) => {
       committedProject.workflowHistory.push({ stage: priorStage, action: req.body.action, actor: req.user._id, note: req.body.note.trim() });
       committedProject.workflowStage = nextStage;
       committedProject.version = (committedProject.version || 0) + 1;
+      if (priorStage === "code_review" && req.body.action === "request_changes") committedProject.reviewLoopCount += 1;
+      if (priorStage === "qa_testing" && req.body.action === "fail") committedProject.qaLoopCount += 1;
+      if (priorStage === "bug_fixing") committedProject.bugFixLoopCount += 1;
+      const loopThreshold = Number(template.loopThreshold || 3);
+      const loopCounts = { review: committedProject.reviewLoopCount, qa: committedProject.qaLoopCount, bugFix: committedProject.bugFixLoopCount };
+      const stuckLoop = Object.entries(loopCounts).find(([, count]) => count >= loopThreshold);
+      if (stuckLoop) {
+        committedProject.workflowStuck = true;
+        committedProject.workflowStuckReason = `${stuckLoop[0]} loop count reached ${stuckLoop[1]}`;
+      }
       if (nextStage === "on_hold" || nextStage === "cancelled") {
         committedProject.status = nextStage;
       } else if (nextStage === "completed") {
@@ -741,6 +754,10 @@ const transitionWorkflow = asyncHandler(async (req, res) => {
           title: `QA bug: ${req.body.note.trim().slice(0, 130)}`,
           description: req.body.note.trim(),
           labels: ["bug"],
+          bugSeverity: req.body.severity,
+          stepsToReproduce: req.body.stepsToReproduce,
+          qaNote: req.body.note.trim(),
+          qaRunLink: req.body.qaRunLink,
           assignees: [...new Set(developmentMembers.map(String))],
           createdBy: req.user._id,
         }], { session });
