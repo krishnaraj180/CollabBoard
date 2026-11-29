@@ -23,7 +23,8 @@
     "summarize:tenant-log": "node src/scripts/summarizeTenantEnforcementLog.js",
     "smoke:tenant-safety": "node src/scripts/smokeTenantSafety.js",
     "workflows:seed": "node src/scripts/seedWorkflowTemplates.js",
-    "workflows:migrate": "node src/scripts/migrateWorkflowTemplates.js"
+    "workflows:migrate": "node src/scripts/migrateWorkflowTemplates.js",
+    "plans:seed": "node src/scripts/seedPlans.js"
   },
   "dependencies": {
     "@sentry/node": "^9.18.0",
