@@ -7,6 +7,12 @@ const transitionSchema = new mongoose.Schema({
   requiresApproval: { type: Boolean, default: false },
 }, { _id: false });
 
+const gateSchema = new mongoose.Schema({
+  type: { type: String, enum: ["no_tasks_in_columns", "no_open_bug_tasks", "all_milestones_complete", "required_fields_present"], required: true },
+  mode: { type: String, enum: ["warn", "block"], required: true, default: "block" },
+  columnIds: { type: [String], default: [] },
+}, { _id: false });
+
 const stageSchema = new mongoose.Schema({
   key: { type: String, required: true, trim: true, maxlength: 80 },
   name: { type: String, required: true, trim: true, maxlength: 120 },
@@ -14,6 +20,7 @@ const stageSchema = new mongoose.Schema({
   responsibleDepartment: { type: String, default: null, trim: true, maxlength: 120 },
   requiredFields: { type: [String], default: [] },
   allowedTransitions: { type: [transitionSchema], default: [] },
+  gates: { type: [gateSchema], default: [] },
   optional: { type: Boolean, default: false },
   skippable: { type: Boolean, default: false },
   allowedRoles: { type: [String], default: [] },
@@ -44,4 +51,5 @@ workflowTemplateSchema.index({ organizationId: 1, key: 1, isSystem: 1 });
 
 module.exports = mongoose.model("WorkflowTemplate", workflowTemplateSchema);
 module.exports.transitionSchema = transitionSchema;
+module.exports.gateSchema = gateSchema;
 module.exports.stageSchema = stageSchema;

@@ -32,6 +32,7 @@ const {
 const { log } = require("../utils/logger");
 const { recordAuditEvent } = require("../services/audit");
 const { loadProjectTemplate, missingRequiredFields, templateLabel, resolveTargetStage } = require("../services/workflowEngine");
+const { evaluateWorkflowGates } = require("../services/workflowGates");
 
 /* ------------------------------------------------------------------ */
 /* Validation                                                          */
@@ -95,8 +96,9 @@ const workflowTransitionSchema = z.object({
     version: z.number().int().min(0).optional(),
     expectedVersion: z.number().int().min(0).optional(),
     idempotencyKey: z.string().trim().min(1).max(200).optional(),
-  })),
-});
+    acknowledgeWarnings: z.boolean().optional().default(false),
+  }).strict()),
+}).strict();
 
 const taskCreateSchema = z.object({
   params: z.object({ id: z.string() }),
@@ -712,6 +714,12 @@ const transitionWorkflow = asyncHandler(async (req, res) => {
       }
       committedProject = await Project.findOne({ _id: project._id, version: expectedVersion, workflowStage: priorStage }).session(session);
       if (!committedProject || committedProject.workflowStage !== priorStage) throw new AppError("Project changed; retry the transition", 409);
+      const gateResult = await evaluateWorkflowGates({ project: committedProject, stage, session });
+      if (gateResult.failures.length) {
+        if (organization) await recordAuditEvent({ req, user: req.user, organization }, { action: "workflow.gate_blocked", targetType: "Project", targetId: committedProject._id, metadata: { projectId: committedProject._id, stage: priorStage, failures: gateResult.failures } }, { session });
+        throw new AppError("Workflow transition is blocked by board gates", 409, { failures: gateResult.failures, warnings: gateResult.warnings });
+      }
+      if (gateResult.warnings.length && !req.body.acknowledgeWarnings) throw new AppError("Acknowledge workflow gate warnings to continue", 409, { warnings: gateResult.warnings, failures: [] });
       committedProject.workflowHistory.push({ stage: priorStage, action: req.body.action, actor: req.user._id, note: req.body.note.trim() });
       committedProject.workflowStage = nextStage;
       committedProject.version = (committedProject.version || 0) + 1;

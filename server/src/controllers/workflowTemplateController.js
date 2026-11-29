@@ -10,7 +10,12 @@ const transitionSchema = z.object({
   targetStage: z.string().trim().min(1).max(80),
   requiresNote: z.boolean().optional().default(false),
   requiresApproval: z.boolean().optional().default(false),
-});
+}).strict();
+const gateSchema = z.object({
+  type: z.enum(["no_tasks_in_columns", "no_open_bug_tasks", "all_milestones_complete", "required_fields_present"]),
+  mode: z.enum(["warn", "block"]).default("block"),
+  columnIds: z.array(z.string().trim().min(1).max(80)).max(50).default([]),
+}).strict();
 const stageSchema = z.object({
   key: z.string().trim().min(1).max(80),
   name: z.string().trim().min(1).max(120),
@@ -18,20 +23,21 @@ const stageSchema = z.object({
   responsibleDepartment: z.string().trim().max(120).nullable().optional().default(null),
   requiredFields: z.array(z.string().trim().min(1).max(80)).max(50).optional().default([]),
   allowedTransitions: z.array(transitionSchema).max(100).optional().default([]),
+  gates: z.array(gateSchema).max(20).optional().default([]),
   optional: z.boolean().optional().default(false),
   skippable: z.boolean().optional().default(false),
   allowedRoles: z.array(z.string().trim().min(1).max(80)).max(100).optional().default([]),
-});
+}).strict();
 const cloneSchema = z.object({
   sourceTemplateId: z.string().optional(),
   sourceTemplateKey: z.string().trim().min(1).max(100).optional(),
   key: z.string().trim().min(1).max(100).optional(),
   name: z.string().trim().min(1).max(120).optional(),
-}).refine((body) => body.sourceTemplateId || body.sourceTemplateKey, { message: "sourceTemplateId or sourceTemplateKey is required" });
+}).strict().refine((body) => body.sourceTemplateId || body.sourceTemplateKey, { message: "sourceTemplateId or sourceTemplateKey is required" });
 const updateSchema = z.object({
   name: z.string().trim().min(1).max(120).optional(),
   stages: z.array(stageSchema).min(1).max(100).optional(),
-}).refine((body) => body.name || body.stages, { message: "Provide a name or stages" });
+}).strict().refine((body) => body.name || body.stages, { message: "Provide a name or stages" });
 
 function templateQuery(req, id) {
   return WorkflowTemplate.findOne({ _id: id, $or: [{ organizationId: null }, { organizationId: req.organization._id }] });

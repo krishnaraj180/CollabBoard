@@ -6,6 +6,11 @@ function validateWorkflowTemplate(template) {
   for (const stage of template.stages) {
     if (!stage?.key || stages.has(stage.key)) throw new TypeError(`Workflow stage keys must be unique: ${stage?.key || "missing"}`);
     if (!isKnownPermission(stage.requiredPermission)) throw new TypeError(`Unknown workflow permission: ${stage.requiredPermission}`);
+    for (const gate of stage.gates || []) {
+      if (!["no_tasks_in_columns", "no_open_bug_tasks", "all_milestones_complete", "required_fields_present"].includes(gate.type)) throw new TypeError(`Unknown workflow gate: ${gate.type}`);
+      if (!["warn", "block"].includes(gate.mode)) throw new TypeError(`Unknown workflow gate mode: ${gate.mode}`);
+      if (gate.type === "no_tasks_in_columns" && !(gate.columnIds || []).length) throw new TypeError(`Gate ${stage.key} requires columnIds`);
+    }
     stages.set(stage.key, stage);
   }
   const edges = new Map([...stages.keys()].map((key) => [key, []]));
