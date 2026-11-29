@@ -33,6 +33,7 @@ const { log } = require("../utils/logger");
 const { recordAuditEvent } = require("../services/audit");
 const { loadProjectTemplate, missingRequiredFields, templateLabel, resolveTargetStage } = require("../services/workflowEngine");
 const { evaluateWorkflowGates } = require("../services/workflowGates");
+const { enqueueWorkflowDeadline } = require("../queues");
 
 /* ------------------------------------------------------------------ */
 /* Validation                                                          */
@@ -726,6 +727,7 @@ const transitionWorkflow = asyncHandler(async (req, res) => {
       committedProject.workflowHistory.push({ stage: priorStage, action: req.body.action, actor: req.user._id, note: req.body.note.trim() });
       committedProject.workflowStage = nextStage;
       committedProject.version = (committedProject.version || 0) + 1;
+      committedProject.workflowDeadline = { stage: nextStage, enteredAt: new Date(), reminderSentAt: null, escalatedAt: null };
       if (priorStage === "code_review" && req.body.action === "request_changes") committedProject.reviewLoopCount += 1;
       if (priorStage === "qa_testing" && req.body.action === "fail") committedProject.qaLoopCount += 1;
       if (priorStage === "bug_fixing") committedProject.bugFixLoopCount += 1;
@@ -788,6 +790,12 @@ const transitionWorkflow = asyncHandler(async (req, res) => {
     emitWorkflowActivity(io, workspace, committedProject, bugActivity, req.user);
   }
   if (!idempotent) {
+    const nextTemplateStage = template.stages.find((item) => item.key === nextStage);
+    if (nextTemplateStage?.slaHours != null && nextTemplateStage.reminderThresholdHours != null) {
+      const entryId = `${committedProject._id}:${committedProject.version}:${nextStage}`;
+      void enqueueWorkflowDeadline({ projectId: committedProject._id, organizationId: workspace.organizationId || null, stage: nextStage, entryId, phase: "reminder" }, { delay: Math.max(0, (nextTemplateStage.slaHours - nextTemplateStage.reminderThresholdHours) * 3600000) }).catch(() => {});
+      void enqueueWorkflowDeadline({ projectId: committedProject._id, organizationId: workspace.organizationId || null, stage: nextStage, entryId, phase: "escalation" }, { delay: Math.max(0, nextTemplateStage.slaHours * 3600000) }).catch(() => {});
+    }
     emitToProjectWorkspace(io, workspace.members, committedProject, "project:updated", { project: committedProject });
     emitWorkflowActivity(io, workspace, committedProject, workflowActivity, req.user);
     await notifyProjectStakeholders(io, workspace, committedProject, req.user, `moved to ${templateLabel(template, nextStage)}`);

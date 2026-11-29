@@ -51,6 +51,13 @@ const departmentAssignmentSchema = new mongoose.Schema(
   { _id: false }
 );
 
+const workflowDeadlineSchema = new mongoose.Schema({
+  stage: { type: String, default: null },
+  enteredAt: { type: Date, default: null },
+  reminderSentAt: { type: Date, default: null },
+  escalatedAt: { type: Date, default: null },
+}, { _id: false });
+
 const projectMilestoneSchema = new mongoose.Schema(
   {
     title: { type: String, required: true, trim: true, maxlength: 120 },
@@ -102,6 +109,7 @@ const projectSchema = new mongoose.Schema(
     bugFixLoopCount: { type: Number, default: 0, min: 0 },
     workflowStuck: { type: Boolean, default: false },
     workflowStuckReason: { type: String, default: "", maxlength: 300 },
+    workflowDeadline: { type: workflowDeadlineSchema, default: () => ({}) },
     workflowHistory: { type: [workflowEntrySchema], default: [] },
     proposal: { type: mongoose.Schema.Types.ObjectId, ref: "ProjectProposal", default: null },
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },

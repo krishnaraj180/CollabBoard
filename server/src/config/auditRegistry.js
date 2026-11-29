@@ -21,6 +21,8 @@ const ACTIONS = Object.freeze({
   "project.deleted": ["projectId"],
   "workflow.transitioned": ["projectId", "fromStage", "toStage", "action"],
   "workflow.gate_blocked": ["projectId", "stage", "failures"],
+  "workflow.deadline_reminder": ["projectId", "stage"],
+  "workflow.deadline_escalated": ["projectId", "stage", "approverId"],
   "auth.login": [],
   "auth.logout": [],
   "auth.session_revoked": ["targetSessionId"],
