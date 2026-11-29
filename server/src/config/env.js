@@ -38,6 +38,7 @@ const env = {
   sessionMaxAgeMs: Number(process.env.SESSION_MAX_AGE_DAYS || 7) * 24 * 60 * 60 * 1000,
   cookieSameSite,
   passwordResetUrl: process.env.PASSWORD_RESET_URL || "http://localhost:3000/reset-password",
+  googleClientId: process.env.GOOGLE_CLIENT_ID || "",
   mailFrom: process.env.MAIL_FROM || "CollabBoard <no-reply@example.com>",
   resendApiKey: process.env.RESEND_API_KEY || "",
   uploadDir: process.env.UPLOAD_DIR || "uploads",

@@ -11,6 +11,9 @@ const userSchema = new mongoose.Schema(
     pendingEmail: { type: String, default: null, lowercase: true, trim: true, select: false },
     emailVerificationTokenHash: { type: String, default: null, select: false },
     emailVerificationExpiresAt: { type: Date, default: null, select: false },
+    emailVerifiedAt: { type: Date, default: null },
+    authProvider: { type: String, enum: ["password", "google"], default: "password" },
+    googleSubject: { type: String, default: null, select: false },
     preferences: {
       emailNotifications: { type: Boolean, default: true },
       inAppNotifications: { type: Boolean, default: true },

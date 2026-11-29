@@ -12,8 +12,7 @@ const {
 } = require("../utils/tokens");
 const { emitToUser } = require("../services/realtimeEmit");
 const crypto = require("crypto");
-const { sendPasswordResetEmail } = require("../utils/mailer");
-const { sendEmailVerificationEmail } = require("../utils/mailer");
+const { sendAuthEmail } = require("../utils/authEmail");
 const Session = require("../models/Session");
 const SecurityEvent = require("../models/SecurityEvent");
 const { revokeSession } = require("../services/realtimeAccess");
@@ -70,6 +69,7 @@ const passwordSchema = z.object({
 const resetRequestSchema = z.object({ body: z.object({ email: z.string().email() }) });
 const resetSchema = z.object({ body: z.object({ token: z.string().min(20), newPassword: z.string().min(8).max(72) }) });
 const emailVerificationSchema = z.object({ body: z.object({ token: z.string().min(20) }) });
+const googleSchema = z.object({ body: z.object({ idToken: z.string().min(20).max(10000) }).strict() });
 
 function hashSessionId(id) { return crypto.createHash("sha256").update(id).digest("hex"); }
 function recordSecurityEvent(req, userId, type) {
@@ -108,7 +108,7 @@ const register = asyncHandler(async (req, res) => {
   const { name, password } = req.body;
   const email = req.body.email.trim().toLowerCase();
   const existing = await User.findOne({ email });
-  if (existing) throw new AppError("Email already registered", 409);
+  if (existing) return res.status(202).json({ message: "If this address can be registered, we’ll send verification instructions shortly." });
   const passwordHash = await User.hashPassword(password);
   const user = await User.create({
     name,
@@ -116,6 +116,15 @@ const register = asyncHandler(async (req, res) => {
     passwordHash,
     avatarColor: palette(name),
   });
+  const verificationToken = crypto.randomBytes(32).toString("hex");
+  user.emailVerificationTokenHash = crypto.createHash("sha256").update(verificationToken).digest("hex");
+  user.emailVerificationExpiresAt = new Date(Date.now() + 30 * 60 * 1000);
+  await user.save();
+  try {
+    await sendAuthEmail("email_verification", { to: user.email, name: user.name, token: verificationToken });
+  } catch (error) {
+    console.error("Email verification delivery failed:", error.message);
+  }
   await issueSession(user, req, res, SESSION_POLICIES.STANDARD);
   res.status(201).json({ user: user.toPublic() });
 });
@@ -183,7 +192,7 @@ const updateMe = asyncHandler(async (req, res) => {
       req.user.emailVerificationExpiresAt = new Date(Date.now() + 30 * 60 * 1000);
       await req.user.save();
       await recordSecurityEvent(req, req.user._id, "email_change_requested");
-      await sendEmailVerificationEmail({ to: email, name: req.user.name, token });
+      await sendAuthEmail("email_verification", { to: email, name: req.user.name, token });
       return res.json({ user: req.user.toPublic(), message: "Check your new email address to finish verification." });
     }
   }
@@ -206,8 +215,33 @@ const verifyEmail = asyncHandler(async (req, res) => {
   user.pendingEmail = null;
   user.emailVerificationTokenHash = null;
   user.emailVerificationExpiresAt = null;
+  user.emailVerifiedAt = new Date();
   await user.save();
   await recordSecurityEvent(req, user._id, "email_verified");
+  res.json({ user: user.toPublic() });
+});
+
+const googleLogin = asyncHandler(async (req, res) => {
+  let claims;
+  try {
+    if (!process.env.GOOGLE_CLIENT_ID) throw new Error("Google login is not configured");
+    const response = await fetch(`https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(req.body.idToken)}`);
+    if (!response.ok) throw new Error("Invalid Google token");
+    claims = await response.json();
+    if (claims.aud !== process.env.GOOGLE_CLIENT_ID || claims.email_verified !== "true" || !claims.sub || !claims.email) throw new Error("Invalid Google token");
+  } catch {
+    throw new AppError("We couldn't sign you in with those details. Check your email and password and try again.", 401);
+  }
+  const email = claims.email.trim().toLowerCase();
+  let user = await User.findOne({ $or: [{ googleSubject: claims.sub }, { email }] }).select("+googleSubject");
+  if (!user) {
+    user = await User.create({ name: claims.name || email.split("@")[0], email, passwordHash: await User.hashPassword(crypto.randomBytes(32).toString("hex")), authProvider: "google", googleSubject: claims.sub, emailVerifiedAt: new Date(), avatarColor: palette(claims.name || email) });
+  } else {
+    user.googleSubject = claims.sub;
+    user.emailVerifiedAt = user.emailVerifiedAt || new Date();
+    await user.save();
+  }
+  await issueSession(user, req, res, SESSION_POLICIES.STANDARD);
   res.json({ user: user.toPublic() });
 });
 
@@ -260,7 +294,7 @@ const requestPasswordReset = asyncHandler(async (req, res) => {
     user.passwordResetExpiresAt = new Date(Date.now() + 30 * 60 * 1000);
     await user.save();
     try {
-      await sendPasswordResetEmail({ to: user.email, name: user.name, token });
+      await sendAuthEmail("password_reset", { to: user.email, name: user.name, token });
     } catch (error) {
       // Keep the response generic so mail configuration cannot reveal account existence.
       console.error("Password reset email failed:", error.message);
@@ -310,6 +344,7 @@ module.exports = {
   resetRequestSchema,
   resetSchema,
   emailVerificationSchema,
+  googleSchema,
   register,
   login,
   logout,
@@ -322,6 +357,7 @@ module.exports = {
   preferencesSchema,
   updatePreferences,
   verifyEmail,
+  googleLogin,
   listSessions,
   deleteSession,
 };
