@@ -1,0 +1,12 @@
+Command: mongod 7.0.24 --dbpath C:\Users\acer\AppData\Local\Temp\collabboard-mongo-diagnose-20261129\db --port 27099 --bind_ip 127.0.0.1 --logpath C:\Users\acer\AppData\Local\Temp\collabboard-mongo-diagnose-20261129\mongod.log --logappend
+OS: Windows 11 Home, build 26200, x86_64
+CPU: AMD Ryzen 3 7320U with Radeon Graphics, 8 logical processors
+AVX: supported by this x86_64 Ryzen 7000 mobile CPU; the binary initialized successfully, so this was not an AVX startup failure.
+MongoDB: db version v7.0.24, gitVersion 332b0e6c30fdc41a0228dc55657e2e0784b0fe24
+
+{"t":{"$date":"2026-11-29T18:33:29.309+05:30"},"s":"E","c":"WT","id":22435,"ctx":"initandlisten","msg":"WiredTiger error message","attr":{"error":28,"message":{"msg":"int __cdecl __win_file_set_end(struct __wt_file_handle *,struct __wt_session *,__int64):391:C:\\Users\\acer\\AppData\\Local\\Temp\\collabboard-mongo-diagnose-20261129\\db\\journal\\WiredTigerTmplog.0000000001: handle-set-end: SetEndOfFile: There is not enough space on the disk.","error_str":"No space left on device","error_code":28}}}
+{"t":{"$date":"2026-11-29T18:33:29.354+05:30"},"s":"F","c":"STORAGE","id":28595,"ctx":"initandlisten","msg":"Terminating.","attr":{"reason":"28: No space left on device"}}
+{"t":{"$date":"2026-11-29T18:33:29.354+05:30"},"s":"F","c":"ASSERT","id":23091,"ctx":"initandlisten","msg":"Fatal assertion","attr":{"msgid":28595,"file":"src\\mongo\\db\\storage\\wiredtiger\\wiredtiger_kv_engine.cpp","line":670}}
+{"t":{"$date":"2026-11-29T18:33:29.354+05:30"},"s":"F","c":"ASSERT","id":23092,"ctx":"initandlisten","msg":"\n\n***aborting after fassert() failure\n\n"}
+
+Classification: disk exhaustion caused by stale MongoMemoryServer temp dbpaths. No mongod processes were running. The stale directories consumed approximately 1.8 GB; they were removed before the harness retest.
