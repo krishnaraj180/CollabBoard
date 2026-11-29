@@ -1,6 +1,7 @@
 const express = require("express");
 const { validate } = require("../middleware/validate");
 const projects = require("../controllers/projectController");
+const delegations = require("../controllers/workflowDelegationController");
 
 const router = express.Router();
 
@@ -10,6 +11,8 @@ router.post("/:id/archive", projects.archiveProject);
 router.post("/:id/restore", projects.restoreProject);
 router.post("/:id/team-members", validate(projects.projectTeamMembersSchema), projects.addProjectTeamMembers);
 router.post("/:id/workflow", validate(projects.workflowTransitionSchema), projects.transitionWorkflow);
+router.post("/:id/delegations", validate(delegations.createSchema), delegations.create);
+router.delete("/:id/delegations/:delegationId", validate(delegations.revokeSchema), delegations.revoke);
 router.delete("/:id", projects.removeProject);
 router.get("/:id/activity", projects.projectActivity);
 router.get("/:id/sprints", projects.listSprints);

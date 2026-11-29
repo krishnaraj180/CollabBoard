@@ -34,6 +34,7 @@ const { recordAuditEvent } = require("../services/audit");
 const { loadProjectTemplate, missingRequiredFields, templateLabel, resolveTargetStage } = require("../services/workflowEngine");
 const { evaluateWorkflowGates } = require("../services/workflowGates");
 const { enqueueWorkflowDeadline } = require("../queues");
+const { activeWorkflowDelegation } = require("../services/workflowDelegation");
 
 /* ------------------------------------------------------------------ */
 /* Validation                                                          */
@@ -495,7 +496,7 @@ const workflowLabels = {
   completed: "Project completed",
 };
 
-function assertWorkflowRole(membership, allowedRoles, project, userId, departments = [], organizationMembership = null, action = null) {
+function assertWorkflowRole(membership, allowedRoles, project, userId, departments = [], organizationMembership = null, action = null, delegated = false) {
   if (membership.companyWideAccess) {
     throw new AppError("Company-wide CEO access is read-only for location projects", 403);
   }
@@ -505,7 +506,7 @@ function assertWorkflowRole(membership, allowedRoles, project, userId, departmen
   const templateRoleAllowed = allowedRoles.includes(membership.role) || allowedRoles.includes(organizationMembership?.role);
   const controlActionAllowed = ["hold", "cancel", "send_back", "reopen", "skip"].includes(action) &&
     (["owner", "project_manager"].includes(membership.role) || ["organization_admin", "organization_owner", "project_manager"].includes(organizationMembership?.role));
-  const permissionAllowed = controlActionAllowed || hasWorkflowPermission(membership.role, project.workflowStage, action);
+  const permissionAllowed = delegated || controlActionAllowed || hasWorkflowPermission(membership.role, project.workflowStage, action);
   const legacyAllowed = legacyWorkflowRoleAllowed(membership.role, project.workflowStage, action);
   if (membership.role !== "owner" && !organizationAllowed && departments.length && !isAssignedToDepartments(project, userId, departments)) {
     throw new AppError("You are not assigned to the department responsible for this workflow step", 403);
@@ -688,7 +689,9 @@ const transitionWorkflow = asyncHandler(async (req, res) => {
   const legacyTransition = WORKFLOW_TRANSITIONS[project.workflowStage];
   const allowedRoles = stage.allowedRoles?.length ? stage.allowedRoles : legacyTransition?.roles || [];
   const departments = stage.responsibleDepartment ? [stage.responsibleDepartment] : legacyTransition?.departments || [];
-  assertWorkflowRole(membership, allowedRoles, project, req.user._id, departments, organizationMembership, req.body.action);
+  const delegatedPermission = `workflow:${project.workflowStage}:${req.body.action}`;
+  const delegation = await activeWorkflowDelegation({ workspaceId: workspace._id, projectId: project._id, delegateeId: req.user._id, permission: delegatedPermission });
+  assertWorkflowRole(membership, allowedRoles, project, req.user._id, departments, organizationMembership, req.body.action, Boolean(delegation));
   const missing = missingRequiredFields(project, stage);
   if (missing.length) throw new AppError(`Set the required workflow fields: ${missing.join(", ")}`, 400);
   if (project.workflowStage === "team_assignment" && !project.departmentAssignments.length) {
@@ -769,6 +772,7 @@ const transitionWorkflow = asyncHandler(async (req, res) => {
       await committedProject.save({ session });
       workflowActivity = await writeWorkflowActivity({ session, workspace, project: committedProject, actor: req.user, action: "project.workflow", summary: `${stage.name} ${req.body.action}; next: ${templateLabel(template, nextStage)}` });
       if (organization) await recordAuditEvent({ req, user: req.user, organization }, { action: "workflow.transitioned", targetType: "Project", targetId: committedProject._id, metadata: { projectId: committedProject._id, fromStage: priorStage, toStage: nextStage, action: req.body.action } }, { session });
+      if (delegation && organization) await recordAuditEvent({ req, user: req.user, organization }, { action: "workflow.delegated_transition", targetType: "Project", targetId: committedProject._id, metadata: { projectId: committedProject._id, fromStage: priorStage, toStage: nextStage, action: req.body.action, delegatorId: delegation.delegatorId, delegateeId: req.user._id } }, { session });
       if (idempotencyKey) await WorkflowTransitionRequest.create([{ projectId: committedProject._id, idempotencyKey, fromVersion: expectedVersion, toVersion: committedProject.version, stage: nextStage, action: req.body.action }], { session });
     });
   } finally {
