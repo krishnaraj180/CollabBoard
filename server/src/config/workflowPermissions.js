@@ -82,6 +82,11 @@ const WORKFLOW_PERMISSIONS = Object.freeze([
   "workflow:proposal:approve",
   "workflow:delivery:complete",
   "workflow:completed:complete",
+  "workflow:hold:apply",
+  "workflow:cancel:apply",
+  "workflow:send_back:apply",
+  "workflow:reopen:approve",
+  "workflow:skip:apply",
 ]);
 
 const all = [...WORKFLOW_PERMISSIONS];

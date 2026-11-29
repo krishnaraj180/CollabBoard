@@ -11,7 +11,8 @@ function validateWorkflowTemplate(template) {
   const edges = new Map([...stages.keys()].map((key) => [key, []]));
   for (const stage of template.stages) {
     for (const transition of stage.allowedTransitions || []) {
-      if (!transition.action || !stages.has(transition.targetStage)) throw new TypeError(`Workflow transition from ${stage.key} targets an unknown stage`);
+      if (!transition.action || (!stages.has(transition.targetStage) && transition.targetStage !== "__previous__")) throw new TypeError(`Workflow transition from ${stage.key} targets an unknown stage`);
+      if (transition.targetStage === "__previous__") continue;
       edges.get(stage.key).push(transition.targetStage);
     }
   }

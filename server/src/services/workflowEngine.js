@@ -27,6 +27,12 @@ function transitionFor(template, stageKey, action) {
   return transitionTable(template).get(stageKey)?.get(action) || null;
 }
 
+function resolveTargetStage(project, transition, template) {
+  if (transition.targetStage !== "__previous__") return transition.targetStage;
+  const previous = [...(project.workflowHistory || [])].reverse().find((entry) => entry.stage && entry.stage !== project.workflowStage);
+  return previous?.stage || template.stages[0].key;
+}
+
 function missingRequiredFields(project, stage) {
   return (stage.requiredFields || []).filter((field) => {
     const value = project[field];
@@ -38,4 +44,4 @@ function templateLabel(template, stageKey) {
   return template.stages.find((stage) => stage.key === stageKey)?.name || stageKey;
 }
 
-module.exports = { loadProjectTemplate, transitionTable, transitionFor, missingRequiredFields, templateLabel, systemTemplate };
+module.exports = { loadProjectTemplate, transitionTable, transitionFor, resolveTargetStage, missingRequiredFields, templateLabel, systemTemplate };

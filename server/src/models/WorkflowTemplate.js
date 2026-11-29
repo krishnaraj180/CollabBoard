@@ -4,6 +4,7 @@ const transitionSchema = new mongoose.Schema({
   action: { type: String, required: true, trim: true, maxlength: 60 },
   targetStage: { type: String, required: true, trim: true, maxlength: 80 },
   requiresNote: { type: Boolean, default: false },
+  requiresApproval: { type: Boolean, default: false },
 }, { _id: false });
 
 const stageSchema = new mongoose.Schema({

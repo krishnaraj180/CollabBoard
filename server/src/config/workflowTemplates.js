@@ -21,6 +21,19 @@ const names = {
 };
 
 const permission = (stage, action) => `workflow:${stage}:${action}`;
+const controlPermissions = {
+  hold: "workflow:hold:apply",
+  cancel: "workflow:cancel:apply",
+  send_back: "workflow:send_back:apply",
+  reopen: "workflow:reopen:approve",
+  skip: "workflow:skip:apply",
+};
+const compatibilityDepartments = {
+  qa_testing: "QA Department",
+};
+const compatibilityRoles = {
+  qa_testing: ["qa_manager", "qa_team_lead", "qa_engineer"],
+};
 
 const softwareDeliveryStages = [
   "business_approval", "technical_review", "project_setup", "team_assignment", "design", "development",
@@ -35,13 +48,27 @@ const softwareDeliveryStages = [
     key,
     name: names[key],
     requiredPermission: permission(key, actions[0]?.[0] || "complete"),
-    responsibleDepartment: WORKFLOW_STAGE_DEPARTMENTS[key]?.[0] || null,
+    responsibleDepartment: compatibilityDepartments[key] || WORKFLOW_STAGE_DEPARTMENTS[key]?.[0] || null,
     requiredFields: key === "project_setup" ? ["scope", "budget", "dueDate", "milestones"] : [],
     allowedTransitions: actions.map(([action, targetStage, requiresNote]) => ({ action, targetStage, requiresNote })),
     optional: false,
     skippable: false,
-    allowedRoles: [...new Set((transition?.roles || []).concat(key === "qa_testing" || key === "code_review" ? ["engineering_manager", "team_lead"] : []))],
+    allowedRoles: [...new Set((transition?.roles || compatibilityRoles[key] || []).concat(key === "code_review" ? ["engineering_manager", "team_lead"] : []))],
   };
+});
+
+softwareDeliveryStages.push(
+  { key: "on_hold", name: "On Hold", requiredPermission: controlPermissions.reopen, allowedTransitions: [{ action: "reopen", targetStage: "__previous__", requiresNote: true, requiresApproval: true }, { action: "cancel", targetStage: "cancelled", requiresNote: true }], optional: true, skippable: false, allowedRoles: ["owner", "project_manager", "organization_admin", "organization_owner"] },
+  { key: "cancelled", name: "Cancelled", requiredPermission: controlPermissions.reopen, allowedTransitions: [{ action: "reopen", targetStage: "__previous__", requiresNote: true, requiresApproval: true }], optional: true, skippable: false, allowedRoles: ["owner", "project_manager", "organization_admin", "organization_owner"] },
+);
+const previousStageByKey = new Map(softwareDeliveryStages.slice(0, -2).map((stage, index, stages) => [stage.key, stages[Math.max(0, index - 1)]?.key || stage.key]));
+softwareDeliveryStages.forEach((stage) => {
+  if (["on_hold", "cancelled"].includes(stage.key)) return;
+  stage.allowedTransitions.push(
+    { action: "hold", targetStage: "on_hold", requiresNote: true },
+    { action: "cancel", targetStage: "cancelled", requiresNote: true },
+    { action: "send_back", targetStage: previousStageByKey.get(stage.key), requiresNote: true },
+  );
 });
 
 const simpleStages = [

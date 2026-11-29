@@ -1,6 +1,6 @@
 const mongoose = require("mongoose");
 
-const PROJECT_STATUSES = ["planning", "active", "on_hold", "completed"];
+const PROJECT_STATUSES = ["planning", "active", "on_hold", "completed", "cancelled"];
 const WORKFLOW_STAGES = [
   "business_approval",
   "technical_review",
@@ -17,6 +17,8 @@ const WORKFLOW_STAGES = [
   "finance_review",
   "delivery_review",
   "executive_review",
+  "on_hold",
+  "cancelled",
   "completed",
 ];
 
