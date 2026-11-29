@@ -22,7 +22,8 @@
     "roles:seed": "node src/scripts/seedSystemRoles.js",
     "summarize:tenant-log": "node src/scripts/summarizeTenantEnforcementLog.js",
     "smoke:tenant-safety": "node src/scripts/smokeTenantSafety.js",
-    "workflows:seed": "node src/scripts/seedWorkflowTemplates.js"
+    "workflows:seed": "node src/scripts/seedWorkflowTemplates.js",
+    "workflows:migrate": "node src/scripts/migrateWorkflowTemplates.js"
   },
   "dependencies": {
     "@sentry/node": "^9.18.0",
