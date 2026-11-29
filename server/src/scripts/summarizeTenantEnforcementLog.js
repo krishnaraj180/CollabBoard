@@ -34,7 +34,14 @@ function summarize(lines) {
     .filter(([, value]) => value.differences)
     .sort((a, b) => b[1].differences - a[1].differences || a[0].localeCompare(b[0]))
     .map(([route, value]) => ({ route, differences: value.differences, total: value.total, outcomes: value.outcomes }));
-  return { records, differingRecords: Object.values(differences).reduce((sum, count) => sum + count, 0), byOutcome, topDifferingRoutes, byRoute };
+  return {
+    records,
+    differingRecords: Object.values(differences).reduce((sum, count) => sum + count, 0),
+    byOutcome,
+    topDifferingRoutes,
+    byRoute: Object.fromEntries(Object.entries(byRoute).sort((a, b) =>
+      b[1].differences - a[1].differences || b[1].total - a[1].total || a[0].localeCompare(b[0]))),
+  };
 }
 
 if (require.main === module) console.log(JSON.stringify(summarize(readInput()), null, 2));

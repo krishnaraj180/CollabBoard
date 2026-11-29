@@ -10,6 +10,9 @@ Before deploy:
 - Confirm `TENANT_ENFORCEMENT=log` is selected in staging and the previous log summary is archived.
 - Confirm MongoDB backups are current and a restore has been rehearsed into a separate database.
 - Confirm the staging and production database names are different.
+- Set `SMOKE_DATABASE_NAME` to the staging database name. The smoke script refuses
+  to run when the name is missing or matches `production`, `prod`,
+  `collabboard-production`, or `collabboard_prod`.
 - Confirm production environment approval rules and deploy credentials are unchanged.
 
 After staging deploy:
@@ -20,8 +23,14 @@ After staging deploy:
 
 ```powershell
 $env:SMOKE_BASE_URL = "https://staging.example.com"
+$env:SMOKE_MONGODB_URI = "<staging MongoDB URI>"
+$env:SMOKE_DATABASE_NAME = "collabboard-staging"
 node server/src/scripts/smokeTenantSafety.js
 ```
+
+The smoke test creates uniquely named seeded records for two organizations, a
+shared member, and one legacy workspace. It leaves those records for review and
+removes only its temporary upload file. Do not point it at a production database.
 
 - Collect the `TENANT_ENFORCEMENT=log` output and summarize it:
 
@@ -34,7 +43,17 @@ Get-Content .\staging-tenant.log | node server/src/scripts/summarizeTenantEnforc
 
 ## Rollback
 
-Revert the bad release commit and push it through the normal protected pipeline:
+For an application rollback, set tenant enforcement to `off` and restart the
+staging service, then rerun the health checks and smoke test:
+
+```powershell
+$env:TENANT_ENFORCEMENT = "off"
+Restart-Service CollabBoard-Staging
+```
+
+If the service is managed by a deployment platform, apply the equivalent
+environment update and restart command there. Revert the bad release commit
+through the normal protected pipeline only after the staging rollback is healthy:
 
 ```powershell
 git revert --no-edit <bad-release-commit>
