@@ -27,6 +27,7 @@ const ORGANIZATION_PERMISSIONS = {
   "organization:workspaces": ["organization_admin"],
   "organization:reports": ["organization_admin", "project_manager", "team_lead", "viewer"],
   "organization:proposals": ["organization_admin", "business_management"],
+  "organization:lifecycle": ["organization_owner"],
 };
 
 async function organizationMemberOf(organization, userId) {

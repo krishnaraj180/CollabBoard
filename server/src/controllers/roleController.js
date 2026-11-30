@@ -8,7 +8,7 @@ const { isKnownPermission } = require("../config/permissionCatalog");
 const { requirePermission } = require("../services/tenantAccess");
 const { permissionsForMembership, legacyRoleForRole } = require("../services/roleService");
 const { assertOwnerInvariant, syncMembershipToRole } = require("../utils/organizationMembership");
-const { recordAdminEvent } = require("../utils/adminEvents");
+const { recordAuditEvent } = require("../services/audit");
 const { revokeUser, grantUser, roomsForOrganization } = require("../services/realtimeAccess");
 
 const permissionList = z.array(z.string()).max(100).refine(
@@ -123,7 +123,7 @@ const create = asyncHandler(async (req, res) => {
     permissions: req.body.permissions,
     isSystem: false,
   });
-  recordAdminEvent({ organizationId: req.organization._id, actorId: req.user._id, action: "role_created", roleId: role._id, permissionDiff: { added: role.permissions, removed: [] } });
+  await recordAuditEvent({ req, user: req.user, organization: req.organization }, { action: "role.created", targetType: "Role", targetId: role._id, metadata: { roleId: role._id, permissionDiff: { added: role.permissions, removed: [] } } });
   res.status(201).json({ role });
 });
 
@@ -141,7 +141,7 @@ const update = asyncHandler(async (req, res) => {
   if (req.body.name !== undefined) role.name = req.body.name;
   role.permissions = permissions;
   await role.save();
-  recordAdminEvent({ organizationId: req.organization._id, actorId: req.user._id, action: "role_updated", roleId: role._id, permissionDiff: permissionDiff(previousPermissions, permissions) });
+  await recordAuditEvent({ req, user: req.user, organization: req.organization }, { action: "role.updated", targetType: "Role", targetId: role._id, metadata: { roleId: role._id, permissionDiff: permissionDiff(previousPermissions, permissions) } });
   await refreshRoleMembers(req.app.get("io"), req.organization._id, affectedMembers.map((member) => member.userId));
   res.json({ role });
 });
@@ -176,7 +176,7 @@ const remove = asyncHandler(async (req, res) => {
     await req.organization.save();
   }
   await Role.deleteOne({ _id: role._id, organizationId: req.organization._id });
-  recordAdminEvent({ organizationId: req.organization._id, actorId: req.user._id, action: "role_deleted", roleId: role._id, permissionDiff: { added: [], removed: role.permissions } });
+  await recordAuditEvent({ req, user: req.user, organization: req.organization }, { action: "role.deleted", targetType: "Role", targetId: role._id, metadata: { roleId: role._id, permissionDiff: { added: [], removed: role.permissions } } });
   if (replacement) await refreshRoleMembers(req.app.get("io"), req.organization._id, affectedReassigned);
   res.status(204).end();
 });
@@ -195,7 +195,7 @@ const assign = asyncHandler(async (req, res) => {
   await membership.save();
   embedded.role = legacyRoleForRole(role);
   await req.organization.save();
-  recordAdminEvent({ organizationId: req.organization._id, actorId: req.user._id, targetUserId: req.params.userId, action: "role_assigned", roleId: role._id, permissionDiff: { added: role.permissions, removed: [] } });
+  await recordAuditEvent({ req, user: req.user, organization: req.organization }, { action: "role.assigned", targetType: "OrganizationMembership", targetId: membership._id, metadata: { roleId: role._id, targetUserId: req.params.userId } });
   await refreshRoleMembers(req.app.get("io"), req.organization._id, [req.params.userId]);
   res.json({ membership: { ...membership.toObject(), roleId: role._id, role: legacyRoleForRole(role) } });
 });

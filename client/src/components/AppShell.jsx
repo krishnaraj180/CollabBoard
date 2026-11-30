@@ -7,6 +7,7 @@ import { api } from "../api";
 import { useAuth } from "../context/AuthContext";
 import { useNav } from "../context/NavContext";
 import { useRealtime } from "../context/RealtimeContext";
+import { useOrganization } from "../context/OrganizationContext";
 import { Avatar, Logo } from "./ui";
 import { timeAgo } from "../lib/format";
 
@@ -31,6 +32,7 @@ export default function AppShell({ children }) {
   const { user, loading, error: authError, logout } = useAuth();
   const { disconnected, notifications, setNotifications } = useRealtime();
   const { workspaceId, workspaces, projects, channels } = useNav();
+  const { organizations, activeOrganizationId, setActiveOrganization, loading: organizationsLoading } = useOrganization();
   const [open, setOpen] = useState(false);
   const [menu, setMenu] = useState(false);
   const [profileMenu, setProfileMenu] = useState(false);
@@ -110,6 +112,26 @@ export default function AppShell({ children }) {
         <Link className="brand" href="/app">
           <Logo />
         </Link>
+
+        <div className="ws-switch">
+          <label className="nav-heading" htmlFor="org-select">
+            Organization
+          </label>
+          <select
+            id="org-select"
+            value={activeOrganizationId || ""}
+            onChange={(event) => {
+              setActiveOrganization(event.target.value || null);
+              router.push("/app");
+            }}
+            disabled={organizationsLoading || organizations.length === 0}
+          >
+            {organizations.length === 0 && <option value="">No organizations</option>}
+            {organizations.map((organization) => (
+              <option key={organization._id} value={organization._id}>{organization.name}</option>
+            ))}
+          </select>
+        </div>
 
         <div className="ws-switch">
           <label className="nav-heading" htmlFor="ws-select">

@@ -16,14 +16,26 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 20.19.0
           cache: npm
           cache-dependency-path: |
             server/package-lock.json
             client/package-lock.json
+      - name: Cache MongoDB Memory Server binary
+        uses: actions/cache@v4
+        with:
+          path: server/node_modules/.cache/mongodb-memory-server
+          key: ${{ runner.os }}-mongodb-memory-server-7.0.24
+      - name: Pin test database binary
+        run: |
+          echo "MONGOMS_VERSION=7.0.24" >> "$GITHUB_ENV"
+          echo "MONGOMS_DOWNLOAD_DIR=${{ github.workspace }}/server/node_modules/.cache/mongodb-memory-server" >> "$GITHUB_ENV"
       - name: Install server dependencies
         working-directory: server
         run: npm ci
+      - name: Lint server
+        working-directory: server
+        run: npm run lint
       - name: Install client dependencies
         working-directory: client
         run: npm ci

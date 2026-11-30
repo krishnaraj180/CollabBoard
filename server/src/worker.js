@@ -2,8 +2,18 @@ const { Worker } = require("bullmq");
 const { env } = require("./config/env");
 const { MAIN_QUEUE, defaultJobOptions, connection, createQueues } = require("./queues");
 const { log } = require("./utils/logger");
+const { connectDb } = require("./config/db");
+const { processWorkflowDeadline } = require("./services/workflowDeadlineJob");
+const { sendPasswordResetEmail, sendEmailVerificationEmail } = require("./utils/mailer");
 
 async function processJob(job) {
+  if (job.name === "workflow_deadline") return processWorkflowDeadline(job.data);
+  if (job.name === "email") {
+    if (job.data.kind === "password_reset") await sendPasswordResetEmail(job.data);
+    else if (job.data.kind === "email_verification") await sendEmailVerificationEmail(job.data);
+    else throw new Error("Unknown email job kind");
+    return { accepted: true, type: job.name };
+  }
   if (!["email", "notification", "webhook"].includes(job.name)) throw new Error(`Unknown queue job type: ${job.name}`);
   log("info", `queue.${job.name}.processed`, { jobId: job.id, organizationId: job.data.organizationId || null });
   return { accepted: true, type: job.name };
@@ -11,6 +21,7 @@ async function processJob(job) {
 
 async function main() {
   if (!env.redisUrl) throw new Error("REDIS_URL is required to start the worker");
+  await connectDb();
   const { deadLetter } = createQueues();
   const worker = new Worker(MAIN_QUEUE, processJob, {
     connection: connection(),
