@@ -1,19 +1,41 @@
 const fs = require("fs");
 const { MongoClient } = require("mongodb");
 const { STATE_FILE, TEST_ROOT, productionDatabaseName } = require("./mongoTestConfig");
+const { execFileSync } = require("child_process");
+
+function killProcess(pid) {
+  if (process.platform === "win32") {
+    execFileSync("taskkill", ["/PID", String(pid), "/T", "/F"], { stdio: "ignore" });
+    return;
+  }
+  process.kill(pid, "SIGTERM");
+}
+
+async function boundedStop(mongo, pid) {
+  let timer;
+  try {
+    await Promise.race([
+      mongo.stop(),
+      new Promise((resolve) => { timer = setTimeout(resolve, 10_000); }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+  if (pid) {
+    try {
+      process.kill(pid, 0);
+      killProcess(pid);
+    } catch {
+      // The process exited during normal teardown.
+    }
+  }
+}
 
 module.exports = async function globalTeardown() {
   const state = fs.existsSync(STATE_FILE) ? JSON.parse(fs.readFileSync(STATE_FILE, "utf8")) : null;
   if (global.__COLLABBOARD_MONGOS__) {
-    for (const mongo of global.__COLLABBOARD_MONGOS__) await mongo.stop().catch((error) => console.error(`Mongo teardown failed: ${error.message}`));
-  }
-  for (const instance of state?.instances || []) {
-    if (!instance.pid) continue;
-    try {
-      process.kill(instance.pid, 0);
-      require("child_process").execFileSync("powershell.exe", ["-NoProfile", "-Command", `Stop-Process -Id ${instance.pid} -Force -ErrorAction SilentlyContinue`]);
-    } catch {
-      // The process already exited during normal MongoMemoryServer teardown.
+    for (const [index, mongo] of global.__COLLABBOARD_MONGOS__.entries()) {
+      await boundedStop(mongo, state?.instances?.[index]?.pid);
     }
   }
   if (state?.mode === "fallback") {

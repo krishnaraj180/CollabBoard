@@ -61,7 +61,7 @@ module.exports = async function globalSetup() {
       }), `MongoDB worker ${index} startup`);
       instances.push({ mongo, uri: mongo.getUri(), dbPath, port, workerId: index, pid: mongo.servers?.[0]?.instanceInfo?.instance?.mongodProcess?.pid || null });
     }
-    fs.writeFileSync(STATE_FILE, JSON.stringify({ mode: "memory", version: MONGO_VERSION, runId, instances: instances.map(({ uri, dbPath, port, workerId }) => ({ uri, dbPath, port, workerId })) }, null, 2));
+    fs.writeFileSync(STATE_FILE, JSON.stringify({ mode: "memory", version: MONGO_VERSION, runId, instances: instances.map(({ uri, dbPath, port, workerId, pid }) => ({ uri, dbPath, port, workerId, pid })) }, null, 2));
     global.__COLLABBOARD_MONGOS__ = instances.map(({ mongo }) => mongo);
   } catch (error) {
     for (const { mongo } of instances) await mongo.stop().catch(() => {});
