@@ -5,37 +5,42 @@ const { execFileSync } = require("child_process");
 
 function killProcess(pid) {
   if (process.platform === "win32") {
-    execFileSync("taskkill", ["/PID", String(pid), "/T", "/F"], { stdio: "ignore" });
+    execFileSync("taskkill", ["/PID", String(pid), "/T", "/F"], { stdio: "ignore", timeout: 5_000 });
     return;
   }
   process.kill(pid, "SIGTERM");
 }
 
-async function boundedStop(mongo, pid) {
-  let timer;
-  try {
-    await Promise.race([
-      mongo.stop(),
-      new Promise((resolve) => { timer = setTimeout(resolve, 10_000); }),
-    ]);
-  } finally {
-    clearTimeout(timer);
-  }
-  if (pid) {
+async function stopMongoProcess(mongo, pid) {
+  const mongoPid = pid || mongo?.servers?.[0]?.instanceInfo?.instance?.mongodProcess?.pid || null;
+  if (mongoPid) {
     try {
-      process.kill(pid, 0);
-      killProcess(pid);
+      process.kill(mongoPid, 0);
+      killProcess(mongoPid);
     } catch {
       // The process exited during normal teardown.
+    }
+  }
+  let timer;
+  if (mongo) {
+    try {
+      await Promise.race([
+        mongo.stop(),
+        new Promise((resolve) => { timer = setTimeout(resolve, 10_000); }),
+      ]);
+    } finally {
+      clearTimeout(timer);
     }
   }
 }
 
 module.exports = async function globalTeardown() {
   const state = fs.existsSync(STATE_FILE) ? JSON.parse(fs.readFileSync(STATE_FILE, "utf8")) : null;
-  if (global.__COLLABBOARD_MONGOS__) {
-    for (const [index, mongo] of global.__COLLABBOARD_MONGOS__.entries()) {
-      await boundedStop(mongo, state?.instances?.[index]?.pid);
+  const mongos = global.__COLLABBOARD_MONGOS__ || [];
+  for (const [index, instance] of (state?.instances || []).entries()) {
+    const mongo = mongos[index] || null;
+    if (mongo || instance.pid) {
+      await stopMongoProcess(mongo, instance.pid);
     }
   }
   if (state?.mode === "fallback") {
