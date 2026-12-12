@@ -2,17 +2,24 @@ const os = require("os");
 const path = require("path");
 
 const MONGO_VERSION = "7.0.24";
-const DOWNLOAD_DIR = path.join(__dirname, "..", "node_modules", ".cache", "mongodb-memory-server");
-const STATE_FILE = path.join(os.tmpdir(), "collabboard-mongodb-memory-server.json");
+const TEST_ROOT = path.join(os.tmpdir(), "collabboard-mongodb-test-runs");
+const DOWNLOAD_DIR = process.env.MONGOMS_DOWNLOAD_DIR || path.join(os.tmpdir(), "collabboard-mongodb-memory-server", MONGO_VERSION);
+const STATE_FILE = path.join(os.tmpdir(), `collabboard-mongodb-memory-server-${process.pid}.json`);
+const STARTUP_TIMEOUT_MS = 60_000;
 
-function workerDatabaseName() {
-  return `collabboard-test-worker-${process.env.JEST_WORKER_ID || "1"}`;
-}
-
-function workerMongoUri(baseUri) {
+function workerMongoUri(baseUri, workerId = process.env.JEST_WORKER_ID || "1", runId = process.env.COLLABBOARD_TEST_RUN_ID || "run") {
   const parsed = new URL(baseUri);
-  parsed.pathname = `/${workerDatabaseName()}`;
+  parsed.pathname = `/${workerDatabaseName(workerId, runId)}`;
   return parsed.toString().replace(/\/$/, "");
 }
 
-module.exports = { MONGO_VERSION, DOWNLOAD_DIR, STATE_FILE, workerDatabaseName, workerMongoUri };
+function workerDatabaseName(workerId = process.env.JEST_WORKER_ID || "1", runId = process.env.COLLABBOARD_TEST_RUN_ID || "run") {
+  return `collabboard-test-${runId}-worker-${workerId}`;
+}
+
+function productionDatabaseName(uri) {
+  const pathname = new URL(uri).pathname.replace(/^\//, "").toLowerCase();
+  return new Set(["production", "prod", "collabboard-production", "collabboard_prod"]).has(pathname);
+}
+
+module.exports = { MONGO_VERSION, TEST_ROOT, DOWNLOAD_DIR, STATE_FILE, STARTUP_TIMEOUT_MS, workerDatabaseName, workerMongoUri, productionDatabaseName };

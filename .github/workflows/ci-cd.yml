@@ -5,6 +5,10 @@ on:
   push:
     branches: [main]
 
+concurrency:
+  group: collabboard-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
@@ -12,18 +16,31 @@ jobs:
   validate:
     name: Validate
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 20.19.0
           cache: npm
           cache-dependency-path: |
             server/package-lock.json
             client/package-lock.json
+      - name: Cache MongoDB Memory Server binary
+        uses: actions/cache@v4
+        with:
+          path: server/node_modules/.cache/mongodb-memory-server
+          key: ${{ runner.os }}-mongodb-memory-server-7.0.24
+      - name: Pin test database binary
+        run: |
+          echo "MONGOMS_VERSION=7.0.24" >> "$GITHUB_ENV"
+          echo "MONGOMS_DOWNLOAD_DIR=${{ github.workspace }}/server/node_modules/.cache/mongodb-memory-server" >> "$GITHUB_ENV"
       - name: Install server dependencies
         working-directory: server
         run: npm ci
+      - name: Lint server
+        working-directory: server
+        run: npm run lint
       - name: Install client dependencies
         working-directory: client
         run: npm ci
@@ -32,16 +49,47 @@ jobs:
         run: npm run lint
       - name: Test server
         working-directory: server
+        timeout-minutes: 8
         run: npm run test:ci
-      - name: Test tenant enforcement modes
-        working-directory: server
-        run: npm run test:tenant-modes
       - name: Verify tenant consistency on seeded database
         working-directory: server
         run: npm run verify:tenant:seeded
       - name: Build client
         working-directory: client
         run: npm run build
+
+  tenant-modes:
+    name: Tenant mode (${{ matrix.mode }})
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [off, log, on]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20.19.0
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - uses: actions/cache@v4
+        with:
+          path: server/node_modules/.cache/mongodb-memory-server
+          key: ${{ runner.os }}-mongodb-memory-server-7.0.24
+      - name: Pin test database binary
+        run: |
+          echo "MONGOMS_VERSION=7.0.24" >> "$GITHUB_ENV"
+          echo "MONGOMS_DOWNLOAD_DIR=${{ github.workspace }}/server/node_modules/.cache/mongodb-memory-server" >> "$GITHUB_ENV"
+      - name: Install server dependencies
+        working-directory: server
+        run: npm ci
+      - name: Test tenant enforcement mode
+        working-directory: server
+        env:
+          TENANT_ENFORCEMENT: ${{ matrix.mode }}
+        run: npm run test:tenant-modes
 
   deploy-staging:
     name: Deploy staging

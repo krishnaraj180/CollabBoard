@@ -12,7 +12,7 @@ const invitationSchema = new mongoose.Schema(
     acceptedAt: { type: Date, default: null },
     revokedAt: { type: Date, default: null },
   },
-  { timestamps: true }
+  { timestamps: true, strict: true }
 );
 
 invitationSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });

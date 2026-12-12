@@ -43,5 +43,6 @@ async function enqueue(type, data, options = {}) {
 const enqueueEmail = (data, options) => enqueue("email", data, options);
 const enqueueNotification = (data, options) => enqueue("notification", data, options);
 const enqueueWebhook = (data, options) => enqueue("webhook", data, options);
+const enqueueWorkflowDeadline = (data, options) => enqueue("workflow_deadline", data, { ...options, jobId: `${data.entryId}:${data.phase}` });
 
-module.exports = { MAIN_QUEUE, DEAD_LETTER_QUEUE, defaultJobOptions, connection, createQueues, enqueueEmail, enqueueNotification, enqueueWebhook };
+module.exports = { MAIN_QUEUE, DEAD_LETTER_QUEUE, defaultJobOptions, connection, createQueues, enqueueEmail, enqueueNotification, enqueueWebhook, enqueueWorkflowDeadline };

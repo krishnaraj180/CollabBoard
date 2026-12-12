@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { api } from "../api";
 import { useAuth } from "./AuthContext";
 import { useRealtime } from "./RealtimeContext";
+import { useOrganization } from "./OrganizationContext";
 
 const NavContext = createContext(null);
 const LAST_KEY = "cb_last_workspace";
@@ -25,6 +26,7 @@ function readLast() {
 export function NavProvider({ children }) {
   const { user } = useAuth();
   const { socket } = useRealtime();
+  const { activeOrganizationId } = useOrganization();
   const pathname = usePathname() || "";
   const routeId = pathname.match(/^\/app\/w\/([^/]+)/)?.[1] || null;
 
@@ -51,9 +53,9 @@ export function NavProvider({ children }) {
   const loadWorkspaces = useCallback(() => {
     if (!user) return Promise.resolve();
     return api("/api/workspaces")
-      .then((d) => setWorkspaces(d.workspaces))
+      .then((d) => setWorkspaces((d.workspaces || []).filter((workspace) => !activeOrganizationId || !workspace.organizationId || String(workspace.organizationId) === String(activeOrganizationId))))
       .catch(() => {});
-  }, [user]);
+  }, [user, activeOrganizationId]);
 
   useEffect(() => {
     if (!user) {
@@ -63,12 +65,25 @@ export function NavProvider({ children }) {
       setLoadedFor(null);
       return;
     }
+    setProjects([]);
+    setChannels([]);
+    setLoadedFor(null);
     loadWorkspaces();
-  }, [user, loadWorkspaces]);
+  }, [user, activeOrganizationId, loadWorkspaces]);
+
+  useEffect(() => {
+    if (!activeOrganizationId) return;
+    setWorkspaces([]);
+    setLastId(null);
+    setLoadedFor(null);
+    setProjects([]);
+    setChannels([]);
+  }, [activeOrganizationId]);
 
   // Only fall back to lastId if it actually belongs to the user's workspaces
   const validLastId = workspaces.some((w) => w._id === lastId) ? lastId : null;
-  const workspaceId = routeId || validLastId || workspaces[0]?._id || null;
+  const validRouteId = workspaces.some((workspace) => workspace._id === routeId) ? routeId : null;
+  const workspaceId = validRouteId || validLastId || workspaces[0]?._id || null;
 
   const loadSide = useCallback(
     (id) => {

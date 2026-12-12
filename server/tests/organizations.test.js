@@ -5,6 +5,8 @@ const Notification = require("../src/models/Notification");
 const Project = require("../src/models/Project");
 const Task = require("../src/models/Task");
 const User = require("../src/models/User");
+const Role = require("../src/models/Role");
+const OrganizationMembership = require("../src/models/OrganizationMembership");
 
 describe("organizations", () => {
   let app;
@@ -186,7 +188,7 @@ describe("organizations", () => {
     const otherLocationBoard = await request(app).get(`/api/projects/${approved.body.proposal.projects.find((project) =>
       String(project.workspace) === String(puneWorkspace.body.workspace._id)
     )._id}`).set("Cookie", branchMember);
-    expect(otherLocationBoard.status).toBe(403);
+    expect(otherLocationBoard.status).toBe(404);
     expect((await request(app).get(`/api/projects/${approved.body.proposal.projects[0]._id}`).set("Cookie", business)).status).toBe(403);
     const ceoWorkspaces = await request(app).get("/api/workspaces").set("Cookie", ceo);
     expect(ceoWorkspaces.body.workspaces.map((workspace) => workspace.name)).toEqual(expect.arrayContaining(["Bengaluru", "Pune"]));
@@ -228,7 +230,7 @@ describe("organizations", () => {
       .send({ email: "invitee@example.com", role: "developer" });
     expect(invited.status).toBe(201);
     const token = await invitationToken(inviteeRes.body.user._id);
-    expect((await request(app).post("/api/organizations/invitations/accept").set("Cookie", wrongUser).send({ token })).status).toBe(403);
+    expect((await request(app).post("/api/organizations/invitations/accept").set("Cookie", wrongUser).send({ token })).status).toBe(404);
 
     const accepted = await request(app)
       .post("/api/organizations/invitations/accept")
@@ -250,7 +252,7 @@ describe("organizations", () => {
       .post("/api/organizations/invitations/accept")
       .set("Cookie", wrongUser)
       .send({ token: expiredToken });
-    expect(expired.status).toBe(410);
+    expect(expired.status).toBe(404);
   });
 
   test("department management validates organization membership and department ownership", async () => {
@@ -357,6 +359,13 @@ describe("organizations", () => {
     const organization = await createOrganization(admin, "Team Org");
     const organizationId = organization.body.organization._id;
 
+    const teamLeadRole = await Role.create({
+      organizationId,
+      name: "Assigned Team Lead",
+      key: "assigned_team_lead",
+      permissions: ["organization:read", "project:update", "task:create", "task:update", "task:move"],
+    });
+
     for (const [email, cookie, role, userId] of [
       ["team-lead@example.com", lead, "team_lead", leadRes.body.user._id],
       ["team-developer@example.com", developer, "developer", developerRes.body.user._id],
@@ -367,6 +376,14 @@ describe("organizations", () => {
       expect((await request(app).patch(`/api/organizations/${organizationId}/members/${userId}`).set("Cookie", admin)
         .send({ department: "Development Department" })).status).toBe(200);
     }
+    await OrganizationMembership.updateOne(
+      { organizationId, userId: leadRes.body.user._id },
+      { $set: { roleId: teamLeadRole._id } }
+    );
+    await OrganizationMembership.updateOne(
+      { organizationId, userId: developerRes.body.user._id },
+      { $set: { roleId: teamLeadRole._id } }
+    );
 
     const workspace = await request(app).post("/api/workspaces").set("Cookie", admin).send({ name: "Team workspace" });
     const workspaceId = workspace.body.workspace._id;

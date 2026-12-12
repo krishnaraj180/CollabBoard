@@ -1,6 +1,6 @@
 const mongoose = require("mongoose");
 
-const PROJECT_STATUSES = ["planning", "active", "on_hold", "completed"];
+const PROJECT_STATUSES = ["planning", "active", "on_hold", "completed", "cancelled"];
 const WORKFLOW_STAGES = [
   "business_approval",
   "technical_review",
@@ -17,6 +17,8 @@ const WORKFLOW_STAGES = [
   "finance_review",
   "delivery_review",
   "executive_review",
+  "on_hold",
+  "cancelled",
   "completed",
 ];
 
@@ -48,6 +50,13 @@ const departmentAssignmentSchema = new mongoose.Schema(
   },
   { _id: false }
 );
+
+const workflowDeadlineSchema = new mongoose.Schema({
+  stage: { type: String, default: null },
+  enteredAt: { type: Date, default: null },
+  reminderSentAt: { type: Date, default: null },
+  escalatedAt: { type: Date, default: null },
+}, { _id: false });
 
 const projectMilestoneSchema = new mongoose.Schema(
   {
@@ -92,6 +101,15 @@ const projectSchema = new mongoose.Schema(
     projectMilestones: { type: [projectMilestoneSchema], default: [] },
     departmentAssignments: { type: [departmentAssignmentSchema], default: [] },
     workflowStage: { type: String, enum: WORKFLOW_STAGES, default: "business_approval" },
+    workflowTemplateId: { type: mongoose.Schema.Types.ObjectId, ref: "WorkflowTemplate", default: null, index: true },
+    workflowTemplateVersion: { type: Number, default: 1, min: 1 },
+    version: { type: Number, default: 0, min: 0 },
+    reviewLoopCount: { type: Number, default: 0, min: 0 },
+    qaLoopCount: { type: Number, default: 0, min: 0 },
+    bugFixLoopCount: { type: Number, default: 0, min: 0 },
+    workflowStuck: { type: Boolean, default: false },
+    workflowStuckReason: { type: String, default: "", maxlength: 300 },
+    workflowDeadline: { type: workflowDeadlineSchema, default: () => ({}) },
     workflowHistory: { type: [workflowEntrySchema], default: [] },
     proposal: { type: mongoose.Schema.Types.ObjectId, ref: "ProjectProposal", default: null },
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },

@@ -15,6 +15,7 @@ const { resolveTenantFromParent } = require("../utils/organizationAccess");
 const { secureBody } = require("../utils/inputSecurity");
 const { listScope, loadTenantResource, requirePermission } = require("../services/tenantAccess");
 const { grantUser, revokeUser, roomsForWorkspace } = require("../services/realtimeAccess");
+const { recordAuditEvent } = require("../services/audit");
 
 const TEAM_LEAD_INVITE_ROLES = {
   team_lead: ["frontend_developer", "backend_developer", "react_developer", "ui_developer", "nodejs_developer", "java_developer", "python_developer"],
@@ -229,6 +230,7 @@ const invite = asyncHandler(async (req, res) => {
 
   workspace.members.push({ user: invitee._id, role: req.body.role });
   await workspace.save();
+  if (workspace.organizationId) await recordAuditEvent({ req, user: req.user, organizationId: workspace.organizationId }, { action: "membership.invited", targetType: "WorkspaceMember", targetId: invitee._id, metadata: { targetUserId: invitee._id, role: req.body.role } });
 
   const general = await Channel.findOne({ workspace: workspace._id, name: "general", type: "group" });
   if (general && !general.members.some((id) => String(id) === String(invitee._id))) {
@@ -282,6 +284,7 @@ const updateRole = asyncHandler(async (req, res) => {
   const wasProjectManager = member.role === "project_manager";
   member.role = req.body.role;
   await workspace.save();
+  if (workspace.organizationId && previousRole !== member.role) await recordAuditEvent({ req, user: req.user, organizationId: workspace.organizationId }, { action: "membership.role_changed", targetType: "WorkspaceMember", targetId: member.user, metadata: { targetUserId: member.user, role: member.role } });
   if (wasProjectManager && member.role !== "project_manager") {
     await Project.updateMany(
       { workspace: workspace._id, projectManager: req.params.userId },
@@ -392,6 +395,7 @@ const removeMember = asyncHandler(async (req, res) => {
       return m;
     });
   await workspace.save();
+  if (workspace.organizationId) await recordAuditEvent({ req, user: req.user, organizationId: workspace.organizationId }, { action: "membership.removed", targetType: "WorkspaceMember", targetId: targetId, metadata: { targetUserId: targetId } });
   if (target.role === "project_manager") {
     await Project.updateMany(
       { workspace: workspace._id, projectManager: targetId },
