@@ -2,13 +2,15 @@
 
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { io } from "socket.io-client";
-import { AUTH_EXPIRED_EVENT, SESSION_CHECK_EVENT } from "../api";
+import { api, AUTH_EXPIRED_EVENT, SESSION_CHECK_EVENT } from "../api";
 import { useAuth } from "./AuthContext";
+import { useOrganization } from "./OrganizationContext";
 
 const RealtimeContext = createContext(null);
 
 export function RealtimeProvider({ children }) {
   const { user } = useAuth();
+  const { activeOrganizationId } = useOrganization();
   const userId = user?._id || user?.id;
   const [socket, setSocket] = useState(null);
   const [onlineUserIds, setOnlineUserIds] = useState([]);
@@ -30,6 +32,8 @@ export function RealtimeProvider({ children }) {
   }, []);
 
   useEffect(() => {
+    setNotifications([]);
+    setOnlineUserIds([]);
     if (!user) {
       setSocket(null);
       return undefined;
@@ -104,7 +108,7 @@ export function RealtimeProvider({ children }) {
       cancelled = true;
       if (next) next.close();
     };
-  }, [userId]);
+  }, [userId, activeOrganizationId]);
 
   const value = useMemo(
     () => ({

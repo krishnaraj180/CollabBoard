@@ -6,6 +6,8 @@ const Project = require("../models/Project");
 const Task = require("../models/Task");
 const Sprint = require("../models/Sprint");
 const Activity = require("../models/Activity");
+const WorkflowTemplate = require("../models/WorkflowTemplate");
+const WorkflowTransitionRequest = require("../models/WorkflowTransitionRequest");
 const { PROJECT_STATUSES } = Project;
 const { WORKFLOW_STAGES } = Project;
 const { PRIORITIES } = Task;
@@ -28,6 +30,11 @@ const {
   legacyWorkflowRoleAllowed,
 } = require("../config/workflowPermissions");
 const { log } = require("../utils/logger");
+const { recordAuditEvent } = require("../services/audit");
+const { loadProjectTemplate, missingRequiredFields, templateLabel, resolveTargetStage } = require("../services/workflowEngine");
+const { evaluateWorkflowGates } = require("../services/workflowGates");
+const { enqueueWorkflowDeadline } = require("../queues");
+const { activeWorkflowDelegation } = require("../services/workflowDelegation");
 
 /* ------------------------------------------------------------------ */
 /* Validation                                                          */
@@ -86,10 +93,18 @@ const projectTeamMembersSchema = z.object({
 const workflowTransitionSchema = z.object({
   params: z.object({ id: z.string() }),
   body: secureBody(z.object({
-    action: z.enum(["approve", "submit", "complete", "request_changes", "pass", "fail", "deploy", "release", "launch"]),
+    action: z.string().trim().min(1).max(60),
     note: z.string().max(1000).optional().default(""),
-  })),
-});
+    version: z.number().int().min(0).optional(),
+    expectedVersion: z.number().int().min(0).optional(),
+    idempotencyKey: z.string().trim().min(1).max(200).optional(),
+    acknowledgeWarnings: z.boolean().optional().default(false),
+    severity: z.enum(["low", "medium", "high", "critical"]).optional().default("medium"),
+    stepsToReproduce: z.string().max(4000).optional().default(""),
+    qaRunLink: z.string().url().max(500).optional().default(""),
+  }).strict()),
+  query: z.object({}).strict(),
+}).strict();
 
 const taskCreateSchema = z.object({
   params: z.object({ id: z.string() }),
@@ -305,6 +320,7 @@ async function loadProject(req) {
       projectId: String(project._id),
       route: req.originalUrl,
     });
+    if (organization) await recordAuditEvent({ req, user: req.user, organization }, { action: "super_admin.cross_tenant_access", targetType: "Project", targetId: project._id, metadata: { resourceType: "Project", resourceId: project._id, route: req.originalUrl } });
   }
   project._tenantWorkspace = workspace;
   if (!canAccessProject(project, membership, req.user._id) &&
@@ -481,25 +497,31 @@ const workflowLabels = {
   completed: "Project completed",
 };
 
-function assertWorkflowRole(membership, allowedRoles, project, userId, departments = [], organizationMembership = null, action = null) {
+function assertWorkflowRole(membership, allowedRoles, project, userId, departments = [], organizationMembership = null, action = null, delegated = false) {
   if (membership.companyWideAccess) {
     throw new AppError("Company-wide CEO access is read-only for location projects", 403);
   }
   const organizationAllowed = project.workflowStage === "project_setup" || project.workflowStage === "team_assignment"
     ? organizationMembership?.role === "project_manager"
     : organizationRoleCanWork(project, organizationMembership, userId);
-  const permissionAllowed = hasWorkflowPermission(membership.role, project.workflowStage, action);
+  const templateRoleAllowed = allowedRoles.includes(membership.role) || allowedRoles.includes(organizationMembership?.role);
+  const controlActionAllowed = ["hold", "cancel", "send_back", "reopen", "skip"].includes(action) &&
+    (["owner", "project_manager"].includes(membership.role) || ["organization_admin", "organization_owner", "project_manager"].includes(organizationMembership?.role));
+  const permissionAllowed = delegated || controlActionAllowed || hasWorkflowPermission(membership.role, project.workflowStage, action);
   const legacyAllowed = legacyWorkflowRoleAllowed(membership.role, project.workflowStage, action);
   if (membership.role !== "owner" && !organizationAllowed && departments.length && !isAssignedToDepartments(project, userId, departments)) {
     throw new AppError("You are not assigned to the department responsible for this workflow step", 403);
   }
-  if (!permissionAllowed && !legacyAllowed && membership.role !== "owner" && !organizationAllowed) {
+  if (!permissionAllowed && !legacyAllowed && !templateRoleAllowed && membership.role !== "owner" && !organizationAllowed) {
     throw new AppError(`This workflow step requires: ${allowedRoles.join(" or ")}`, 403);
   }
 }
 
-const transitionWorkflow = asyncHandler(async (req, res) => {
-  const { project, workspace, membership, organizationMembership } = await loadProject(req);
+const legacyTransitionWorkflow = asyncHandler(async (req, res) => {
+  const { project, workspace, membership, organization, organizationMembership } = await loadProject(req);
+  if (req.user.platformRole === "super_admin" && !memberOf(workspace, req.user._id)) {
+    throw new AppError("Super Admin must be a normal workspace member to transition workflow", 403);
+  }
   const transition = WORKFLOW_TRANSITIONS[project.workflowStage];
   const stageActions = project.workflowStage === "qa_testing"
     ? ["pass", "fail"]
@@ -589,6 +611,7 @@ const transitionWorkflow = asyncHandler(async (req, res) => {
     project.completedAt = new Date();
   }
   await project.save();
+  if (organization) await recordAuditEvent({ req, user: req.user, organization }, { action: "workflow.transitioned", targetType: "Project", targetId: project._id, metadata: { projectId: project._id, fromStage: priorStage, toStage: nextStage, action: req.body.action } });
 
   const populated = await project.populate([
     { path: "projectManager", select: USER_FIELDS },
@@ -623,6 +646,166 @@ const transitionWorkflow = asyncHandler(async (req, res) => {
   });
   await notifyProjectStakeholders(io, workspace, project, req.user, `moved to ${workflowLabels[nextStage]}`);
   res.json({ project: populated });
+});
+
+async function writeWorkflowActivity({ session, workspace, project, task, actor, action, summary }) {
+  const [activity] = await Activity.create([{
+    organizationId: workspace.organizationId || null,
+    workspace: workspace._id,
+    project: project._id,
+    task: task?._id || task || undefined,
+    actor: actor._id,
+    action,
+    summary,
+  }], { session });
+  return activity;
+}
+
+function emitWorkflowActivity(io, workspace, project, activity, actor) {
+  if (!io || !activity) return;
+  emitToProjectWorkspace(io, workspace.members, project, "activity:new", {
+    _id: activity._id,
+    workspace: String(workspace._id),
+    project: String(project._id),
+    task: activity.task ? String(activity.task) : undefined,
+    action: activity.action,
+    summary: activity.summary,
+    actor: { _id: actor._id, name: actor.name, avatarColor: actor.avatarColor },
+    createdAt: activity.createdAt,
+  });
+}
+
+const transitionWorkflow = asyncHandler(async (req, res) => {
+  const { project, workspace, membership, organization, organizationMembership } = await loadProject(req);
+  if (req.user.platformRole === "super_admin" && !memberOf(workspace, req.user._id)) {
+    throw new AppError("Super Admin must be a normal workspace member to transition workflow", 403);
+  }
+  const template = await loadProjectTemplate(project, organization?._id || workspace.organizationId || null);
+  const stage = template.stages.find((item) => item.key === project.workflowStage);
+  const transition = stage?.allowedTransitions?.find((item) => item.action === req.body.action) ||
+    (req.body.action === "skip" && stage?.skippable ? { action: "skip", targetStage: stage.allowedTransitions?.[0]?.targetStage, requiresNote: false } : null);
+  if (!stage || !transition) {
+    throw new AppError(`Action is not valid during ${stage?.name || project.workflowStage}`, 409);
+  }
+  const legacyTransition = WORKFLOW_TRANSITIONS[project.workflowStage];
+  const allowedRoles = stage.allowedRoles?.length ? stage.allowedRoles : legacyTransition?.roles || [];
+  const departments = stage.responsibleDepartment ? [stage.responsibleDepartment] : legacyTransition?.departments || [];
+  const delegatedPermission = `workflow:${project.workflowStage}:${req.body.action}`;
+  const delegation = await activeWorkflowDelegation({ workspaceId: workspace._id, projectId: project._id, delegateeId: req.user._id, permission: delegatedPermission });
+  assertWorkflowRole(membership, allowedRoles, project, req.user._id, departments, organizationMembership, req.body.action, Boolean(delegation));
+  const missing = missingRequiredFields(project, stage);
+  if (missing.length) throw new AppError(`Set the required workflow fields: ${missing.join(", ")}`, 400);
+  if (project.workflowStage === "team_assignment" && !project.departmentAssignments.length) {
+    throw new AppError("Assign at least one department and team lead before submitting", 400);
+  }
+  if (transition.requiresNote && !req.body.note.trim()) throw new AppError("A note is required for this transition", 400);
+
+  const priorStage = project.workflowStage;
+  const nextStage = resolveTargetStage(project, transition, template);
+  const idempotencyKey = req.body.idempotencyKey || req.get("Idempotency-Key") || null;
+  const expectedVersion = req.body.version ?? req.body.expectedVersion ?? (Number.isInteger(project.version) ? project.version : 0);
+  const session = await mongoose.startSession();
+  let committedProject;
+  let bug;
+  let workflowActivity;
+  let bugActivity;
+  let idempotent = false;
+  try {
+    await session.withTransaction(async () => {
+      if (idempotencyKey) {
+        const priorRequest = await WorkflowTransitionRequest.findOne({ projectId: project._id, idempotencyKey }).session(session);
+        if (priorRequest) {
+          committedProject = await Project.findById(project._id).session(session);
+          idempotent = true;
+          return;
+        }
+      }
+      committedProject = await Project.findOne({ _id: project._id, version: expectedVersion, workflowStage: priorStage }).session(session);
+      if (!committedProject || committedProject.workflowStage !== priorStage) throw new AppError("Project changed; retry the transition", 409);
+      const gateResult = await evaluateWorkflowGates({ project: committedProject, stage, session });
+      if (gateResult.failures.length) {
+        if (organization) await recordAuditEvent({ req, user: req.user, organization }, { action: "workflow.gate_blocked", targetType: "Project", targetId: committedProject._id, metadata: { projectId: committedProject._id, stage: priorStage, failures: gateResult.failures } }, { session });
+        throw new AppError("Workflow transition is blocked by board gates", 409, { failures: gateResult.failures, warnings: gateResult.warnings });
+      }
+      if (gateResult.warnings.length && !req.body.acknowledgeWarnings) throw new AppError("Acknowledge workflow gate warnings to continue", 409, { warnings: gateResult.warnings, failures: [] });
+      committedProject.workflowHistory.push({ stage: priorStage, action: req.body.action, actor: req.user._id, note: req.body.note.trim() });
+      committedProject.workflowStage = nextStage;
+      committedProject.version = (committedProject.version || 0) + 1;
+      committedProject.workflowDeadline = { stage: nextStage, enteredAt: new Date(), reminderSentAt: null, escalatedAt: null };
+      if (priorStage === "code_review" && req.body.action === "request_changes") committedProject.reviewLoopCount += 1;
+      if (priorStage === "qa_testing" && req.body.action === "fail") committedProject.qaLoopCount += 1;
+      if (priorStage === "bug_fixing") committedProject.bugFixLoopCount += 1;
+      const loopThreshold = Number(template.loopThreshold || 3);
+      const loopCounts = { review: committedProject.reviewLoopCount, qa: committedProject.qaLoopCount, bugFix: committedProject.bugFixLoopCount };
+      const stuckLoop = Object.entries(loopCounts).find(([, count]) => count >= loopThreshold);
+      if (stuckLoop) {
+        committedProject.workflowStuck = true;
+        committedProject.workflowStuckReason = `${stuckLoop[0]} loop count reached ${stuckLoop[1]}`;
+      }
+      if (nextStage === "on_hold" || nextStage === "cancelled") {
+        committedProject.status = nextStage;
+      } else if (nextStage === "completed") {
+        committedProject.status = "completed";
+        committedProject.completedAt = new Date();
+      } else if (["on_hold", "cancelled"].includes(committedProject.status)) {
+        committedProject.status = "active";
+      }
+      if (priorStage === "qa_testing" && req.body.action === "fail") {
+        const developmentMembers = committedProject.departmentAssignments
+          .filter((assignment) => ["frontend team", "backend team"].includes(assignment.department.toLowerCase()))
+          .flatMap((assignment) => assignment.members || []);
+        bug = await Task.create([{
+          workspace: committedProject.workspace,
+          project: committedProject._id,
+          title: `QA bug: ${req.body.note.trim().slice(0, 130)}`,
+          description: req.body.note.trim(),
+          labels: ["bug"],
+          bugSeverity: req.body.severity,
+          stepsToReproduce: req.body.stepsToReproduce,
+          qaNote: req.body.note.trim(),
+          qaRunLink: req.body.qaRunLink,
+          assignees: [...new Set(developmentMembers.map(String))],
+          createdBy: req.user._id,
+        }], { session });
+        bug = bug[0];
+        bugActivity = await writeWorkflowActivity({ session, workspace, project: committedProject, task: bug, actor: req.user, action: "task.qa_bug_created", summary: `created a QA bug task: “${bug.title}”` });
+      }
+      await committedProject.save({ session });
+      workflowActivity = await writeWorkflowActivity({ session, workspace, project: committedProject, actor: req.user, action: "project.workflow", summary: `${stage.name} ${req.body.action}; next: ${templateLabel(template, nextStage)}` });
+      if (organization) await recordAuditEvent({ req, user: req.user, organization }, { action: "workflow.transitioned", targetType: "Project", targetId: committedProject._id, metadata: { projectId: committedProject._id, fromStage: priorStage, toStage: nextStage, action: req.body.action } }, { session });
+      if (delegation && organization) await recordAuditEvent({ req, user: req.user, organization }, { action: "workflow.delegated_transition", targetType: "Project", targetId: committedProject._id, metadata: { projectId: committedProject._id, fromStage: priorStage, toStage: nextStage, action: req.body.action, delegatorId: delegation.delegatorId, delegateeId: req.user._id } }, { session });
+      if (idempotencyKey) await WorkflowTransitionRequest.create([{ projectId: committedProject._id, idempotencyKey, fromVersion: expectedVersion, toVersion: committedProject.version, stage: nextStage, action: req.body.action }], { session });
+    });
+  } finally {
+    await session.endSession();
+  }
+
+  committedProject._tenantWorkspace = workspace;
+  if (bug) await populateTask(bug);
+  await committedProject.populate([
+    { path: "projectManager", select: USER_FIELDS },
+    { path: "workflowHistory.actor", select: "name avatarColor" },
+    { path: "departmentAssignments.teamLead", select: USER_FIELDS },
+    { path: "departmentAssignments.members", select: USER_FIELDS },
+  ]);
+  const io = req.app.get("io");
+  if (!idempotent && bug) {
+    emitToProjectWorkspace(io, workspace.members, committedProject, "task:updated", { type: "created", projectId: String(committedProject._id), task: bug });
+    await notifyAssignees(io, { workspace, project: committedProject, task: bug, actor: req.user, ids: bug.assignees.map((assignee) => assignee._id || assignee), type: "task.assigned", title: "QA created a bug task for your team" });
+    emitWorkflowActivity(io, workspace, committedProject, bugActivity, req.user);
+  }
+  if (!idempotent) {
+    const nextTemplateStage = template.stages.find((item) => item.key === nextStage);
+    if (nextTemplateStage?.slaHours != null && nextTemplateStage.reminderThresholdHours != null) {
+      const entryId = `${committedProject._id}:${committedProject.version}:${nextStage}`;
+      void enqueueWorkflowDeadline({ projectId: committedProject._id, organizationId: workspace.organizationId || null, stage: nextStage, entryId, phase: "reminder" }, { delay: Math.max(0, (nextTemplateStage.slaHours - nextTemplateStage.reminderThresholdHours) * 3600000) }).catch(() => {});
+      void enqueueWorkflowDeadline({ projectId: committedProject._id, organizationId: workspace.organizationId || null, stage: nextStage, entryId, phase: "escalation" }, { delay: Math.max(0, nextTemplateStage.slaHours * 3600000) }).catch(() => {});
+    }
+    emitToProjectWorkspace(io, workspace.members, committedProject, "project:updated", { project: committedProject });
+    emitWorkflowActivity(io, workspace, committedProject, workflowActivity, req.user);
+    await notifyProjectStakeholders(io, workspace, committedProject, req.user, `moved to ${templateLabel(template, nextStage)}`);
+  }
+  res.json({ project: committedProject });
 });
 
 function assertAssigneesInWorkspace(workspace, ids) {
@@ -737,6 +920,9 @@ const create = asyncHandler(async (req, res) => {
   if (projectStartDate && projectDueDate && projectDueDate < projectStartDate) {
     throw new AppError("Project start date must be on or before its due date", 400);
   }
+  const defaultTemplate = workspace.organizationId
+    ? await WorkflowTemplate.findOne({ organizationId: null, key: "software_delivery" }).sort({ version: -1 }).select("_id version").lean()
+    : await WorkflowTemplate.findOne({ organizationId: null, key: "software_delivery" }).sort({ version: -1 }).select("_id version").lean();
   const project = await Project.create({
     workspace: workspace._id,
     name: req.body.name,
@@ -747,6 +933,8 @@ const create = asyncHandler(async (req, res) => {
     projectManager: membership.role === "project_manager" || organizationMembership?.role === "project_manager" ? req.user._id : null,
     owner: req.user._id,
     createdBy: req.user._id,
+    workflowTemplateId: defaultTemplate?._id || null,
+    workflowTemplateVersion: defaultTemplate?.version || 1,
   });
   project._tenantWorkspace = workspace;
   const io = req.app.get("io");
@@ -1060,6 +1248,7 @@ const removeProject = asyncHandler(async (req, res) => {
   await Sprint.deleteMany({ project: project._id });
   await Activity.deleteMany({ project: project._id });
   await project.deleteOne();
+  if (workspace.organizationId) await recordAuditEvent({ req, user: req.user, organization: await Organization.findById(workspace.organizationId), metadata: { projectId: project._id }, action: "project.deleted", targetType: "Project", targetId: project._id });
   emitToProjectWorkspace(io, workspace.members, project, "project:deleted", { projectId: String(project._id) });
   await logActivity(io, {
     workspace: workspace._id,
@@ -1083,6 +1272,7 @@ const archiveProject = asyncHandler(async (req, res) => {
     project.archivedAt = new Date();
     project.archivedBy = req.user._id;
     await project.save();
+    if (workspace.organizationId) await recordAuditEvent({ req, user: req.user, organization: await Organization.findById(workspace.organizationId), action: "project.archived", targetType: "Project", targetId: project._id, metadata: { projectId: project._id } });
   }
   emitToProjectWorkspace(req.app.get("io"), workspace.members, project, "project:updated", { project: project.toObject() });
   res.json({ project });
@@ -1095,6 +1285,7 @@ const restoreProject = asyncHandler(async (req, res) => {
   project.archivedAt = null;
   project.archivedBy = null;
   await project.save();
+  if (workspace.organizationId) await recordAuditEvent({ req, user: req.user, organization: await Organization.findById(workspace.organizationId), action: "project.restored", targetType: "Project", targetId: project._id, metadata: { projectId: project._id } });
   emitToProjectWorkspace(req.app.get("io"), workspace.members, project, "project:updated", { project: project.toObject() });
   res.json({ project });
 });

@@ -3,7 +3,9 @@ const os = require("os");
 const path = require("path");
 const { spawnSync } = require("child_process");
 
-const modes = ["off", "log", "on"];
+const modes = process.env.TENANT_ENFORCEMENT && ["off", "log", "on"].includes(process.env.TENANT_ENFORCEMENT)
+  ? [process.env.TENANT_ENFORCEMENT]
+  : ["off", "log", "on"];
 const jestBin = path.join(__dirname, "..", "node_modules", "jest", "bin", "jest.js");
 const outputDir = fs.mkdtempSync(path.join(os.tmpdir(), "collabboard-tenant-modes-"));
 const results = [];

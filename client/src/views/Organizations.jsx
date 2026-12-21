@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { api } from "../api";
 import AppShell from "../components/AppShell";
 import { Avatar } from "../components/ui";
@@ -32,10 +33,11 @@ const PERMISSION_SUMMARY = [
 ];
 
 function isAdmin(role, user) {
-  return role === "organization_admin" || user?.platformRole === "super_admin";
+  return ["organization_admin", "organization_owner"].includes(role) || user?.platformRole === "super_admin";
 }
 
 export default function Organizations() {
+  const router = useRouter();
   const { user } = useAuth();
   const { workspaces, reloadWorkspaces } = useNav();
   const { onlineUserIds } = useRealtime();
@@ -184,7 +186,7 @@ export default function Organizations() {
       setOrganizations((items) => [...items, data.organization]);
       setOrganizationId(data.organization._id);
       setCreateForm({ name: "", industry: "", companySize: "", description: "", website: "" });
-      flash("Organization created");
+      router.push(`/app/onboarding?organizationId=${encodeURIComponent(data.organization._id)}`);
     } catch (err) {
       setError(err.message);
     }
@@ -354,6 +356,12 @@ export default function Organizations() {
   const departments = organization?.departments || [];
   const members = organization?.members || [];
   const locationWorkspaces = organization?.locations || [];
+  const activationItems = [
+    { label: "Add organization profile details", done: Boolean(organization?.industry && organization?.companySize), target: "organization-profile" },
+    { label: "Create an organization workspace", done: Boolean(organization?.workspaces?.length), target: "organization-workspaces" },
+    { label: "Invite a teammate", done: members.length > 1 || invitations.length > 0, target: "organization-invitations" },
+    { label: "Submit a project proposal for approval", done: proposals.length > 0, target: "organization-proposals" },
+  ];
   const availableLocationWorkspaces = workspaces.filter((workspace) =>
     (!workspace.organizationId || String(workspace.organizationId) === String(organizationId)) &&
     !locationWorkspaces.some((location) =>
@@ -415,14 +423,34 @@ export default function Organizations() {
 
         {organization ? (
           <main className="organization-content">
-            <section className="box">
+            {canAdmin && organization.settings?.onboarding?.status === "completed" && activationItems.some((item) => !item.done) && (
+              <section className="box organization-activation-checklist" aria-label="Getting started checklist">
+                <div className="section-head">
+                  <div><h2>Getting started</h2><p className="muted">Continue setting up {organization.name} at your pace.</p></div>
+                </div>
+                <ul>
+                  {activationItems.map((item) => (
+                    <li key={item.target} className={item.done ? "complete" : ""}>
+                      <span aria-hidden="true">{item.done ? "✓" : "○"}</span>
+                      <a href={`#${item.target}`}>{item.label}</a>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+            <section className="box" id="organization-profile">
               <div className="organization-title">
                 <div>
                   <span className="eyebrow">{roleLabel(myRole)}</span>
                   <h2>{organization.name}</h2>
                   <p className="muted">{organization.description || "Organization profile and team administration."}</p>
                 </div>
-                <span className="organization-counts">{members.length} members · {organization.workspaces?.length || 0} linked workspaces</span>
+                <div className="organization-counts">
+                  {canAdmin && organization.settings?.onboarding?.status === "in_progress" && (
+                    <button type="button" className="btn secondary" onClick={() => router.push(`/app/onboarding?organizationId=${encodeURIComponent(organizationId)}`)}>Continue setup</button>
+                  )}
+                  <span>{members.length} members · {organization.workspaces?.length || 0} linked workspaces</span>
+                </div>
               </div>
               {canAdmin ? (
                 <form className="organization-profile-form" onSubmit={saveProfile}>
@@ -486,7 +514,7 @@ export default function Organizations() {
             </section>
 
             {(canSubmitProposals || canAdmin) && (
-              <section className="box">
+              <section className="box" id="organization-proposals">
                 <div className="section-head">
                   <div><h2>Client project proposals</h2><p className="muted">Business Management submits client details and a quotation; the CEO approves and assigns each project to locations.</p></div>
                   <span className="count">{proposals.length}</span>
@@ -620,7 +648,7 @@ export default function Organizations() {
                     </label>
                     <button className="btn" disabled={!inviteForm.email.trim()}>Send invitation</button>
                   </form>
-                  <div className="organization-invitations">
+                  <div className="organization-invitations" id="organization-invitations">
                     <h3>Pending invitations</h3>
                     {invitations.map((invitation) => (
                       <div className="organization-invitation" key={invitation.id}>
@@ -665,7 +693,7 @@ export default function Organizations() {
             )}
 
             {canAdmin && (
-              <section className="box">
+              <section className="box" id="organization-workspaces">
                 <div className="section-head"><div><h2>Linked workspaces</h2><p className="muted">Only a workspace owner/admin can link or unlink it. Existing workspace data and membership stay unchanged.</p></div></div>
                 <form className="organization-link-form" onSubmit={linkWorkspace}>
                   <select value={workspaceToLink} onChange={(event) => setWorkspaceToLink(event.target.value)} aria-label="Workspace to link">

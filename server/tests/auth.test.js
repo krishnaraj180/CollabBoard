@@ -167,6 +167,21 @@ describe("auth", () => {
       info.mockRestore();
     }
   });
+
+  test("email verification tokens expire and cannot be reused", async () => {
+    const user = await User.create({ name: "Verify Me", email: "verify@example.com", passwordHash: await User.hashPassword("password12") });
+    const token = "v".repeat(64);
+    user.emailVerificationTokenHash = crypto.createHash("sha256").update(token).digest("hex");
+    user.emailVerificationExpiresAt = new Date(Date.now() - 1000);
+    user.pendingEmail = "verified@example.com";
+    await user.save();
+    expect((await request(app).post("/api/auth/email/verify").send({ token })).status).toBe(400);
+
+    user.emailVerificationExpiresAt = new Date(Date.now() + 60_000);
+    await user.save();
+    expect((await request(app).post("/api/auth/email/verify").send({ token })).status).toBe(200);
+    expect((await request(app).post("/api/auth/email/verify").send({ token })).status).toBe(400);
+  });
 });
 
 describe("account settings", () => {
