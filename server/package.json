@@ -6,8 +6,8 @@
   "scripts": {
     "dev": "nodemon src/index.js",
     "start": "node src/index.js",
-    "test": "jest --detectOpenHandles",
-    "test:ci": "jest --ci --detectOpenHandles --runInBand",
+    "test": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --detectOpenHandles",
+    "test:ci": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --ci --detectOpenHandles --runInBand",
     "lint": "eslint .",
     "test:tenant-modes": "node tests/runTenantModes.js",
     "worker": "node src/worker.js",
