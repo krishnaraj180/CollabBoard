@@ -62,6 +62,9 @@ const createSchema = z.object({
     description: z.string().trim().max(500).optional().default(""),
     industry: z.string().trim().max(80).optional().default(""),
     companySize: z.string().trim().max(40).optional().default(""),
+    country: z.string().trim().max(80).optional().default(""),
+    timeZone: z.string().trim().max(80).optional().default(""),
+    preferredLanguage: z.string().trim().max(20).optional().default(""),
     logo: z.string().url().max(500).optional().or(z.literal("")).default(""),
     website: z.string().trim().max(200).optional().default(""),
   }).strict(),
@@ -73,6 +76,9 @@ const updateSchema = z.object({
     description: z.string().trim().max(500).optional(),
     industry: z.string().trim().max(80).optional(),
     companySize: z.string().trim().max(40).optional(),
+    country: z.string().trim().max(80).optional(),
+    timeZone: z.string().trim().max(80).optional(),
+    preferredLanguage: z.string().trim().max(20).optional(),
     logo: z.string().url().max(500).optional().or(z.literal("")),
     website: z.string().trim().max(200).optional(),
     defaultTaskCapacity: z.number().int().min(1).max(100).optional(),
@@ -325,12 +331,30 @@ const create = asyncHandler(async (req, res) => {
     description: req.body.description,
     industry: req.body.industry,
     companySize: req.body.companySize,
+    country: req.body.country,
+    timeZone: req.body.timeZone,
+    preferredLanguage: req.body.preferredLanguage,
     logo: req.body.logo,
     website: req.body.website,
     createdBy: req.user._id,
     ownerId: req.user._id,
     status: "active",
-    settings: { onboardingState: "development" },
+    settings: {
+      onboardingState: "development",
+      onboarding: {
+        status: "in_progress",
+        schemaVersion: 1,
+        currentStep: "organization",
+        startedBy: req.user._id,
+        steps: [
+          { key: "organization", status: "pending" },
+          { key: "structure", status: "pending" },
+          { key: "workspace", status: "pending" },
+          { key: "invite_team", status: "pending" },
+          { key: "review", status: "pending" },
+        ],
+      },
+    },
     members: [{ user: req.user._id, role: "organization_admin", status: "active" }],
   });
   await seedSystemRoles(organization._id);
@@ -356,7 +380,7 @@ const getOne = asyncHandler(async (req, res) => {
 const update = asyncHandler(async (req, res) => {
   const organization = await loadOrganization(req.params.id, req.user);
   await requireOrganizationPermission(organization, req.user, "organization:update");
-  for (const key of ["name", "description", "industry", "companySize", "logo", "website"]) {
+  for (const key of ["name", "description", "industry", "companySize", "country", "timeZone", "preferredLanguage", "logo", "website"]) {
     if (req.body[key] !== undefined) organization[key] = req.body[key];
   }
   if (req.body.defaultTaskCapacity !== undefined) {

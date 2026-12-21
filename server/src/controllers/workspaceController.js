@@ -11,11 +11,11 @@ const { notifyUsers } = require("../utils/notify");
 const { logActivity } = require("../utils/activity");
 const { DEFAULT_DEPARTMENTS } = require("../utils/organization");
 const { ASSIGNABLE_WORKSPACE_ROLES } = require("../utils/access");
-const { resolveTenantFromParent } = require("../utils/organizationAccess");
 const { secureBody } = require("../utils/inputSecurity");
 const { listScope, loadTenantResource, requirePermission } = require("../services/tenantAccess");
 const { grantUser, revokeUser, roomsForWorkspace } = require("../services/realtimeAccess");
 const { recordAuditEvent } = require("../services/audit");
+const { ensureGeneralChannel } = require("../services/workspaceBootstrap");
 
 const TEAM_LEAD_INVITE_ROLES = {
   team_lead: ["frontend_developer", "backend_developer", "react_developer", "ui_developer", "nodejs_developer", "java_developer", "python_developer"],
@@ -79,19 +79,6 @@ const organizationSchema = z.object({
       departments.every(({ positions }) => new Set(positions.map((position) => position.toLowerCase())).size === positions.length);
   }, { message: "Department and position names must be unique" }),
 });
-
-async function ensureGeneralChannel(workspace, userId) {
-  const existing = await Channel.findOne({ workspace: workspace._id, type: "group", name: "general" });
-  if (existing) return existing;
-  return Channel.create({
-    organizationId: resolveTenantFromParent(workspace),
-    workspace: workspace._id,
-    type: "group",
-    name: "general",
-    members: workspace.members.map((m) => m.user),
-    createdBy: userId,
-  });
-}
 
 const list = asyncHandler(async (req, res) => {
   const scope = await listScope(req.user._id);

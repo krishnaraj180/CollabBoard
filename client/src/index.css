@@ -1085,10 +1085,18 @@ textarea { resize: vertical; width: 100%; }
 .organization-create-form { display: grid; gap: 4px; padding-top: 12px; border-top: 1px solid var(--line); }
 .organization-create-form h3, .organization-invitations h3 { margin: 0; font-size: 15px; }
 .organization-content { display: grid; gap: 16px; min-width: 0; }
+.organization-activation-checklist ul { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.organization-activation-checklist li { display: flex; align-items: center; gap: 9px; color: var(--muted); font-size: 13px; }
+.organization-activation-checklist li > span { color: var(--accent); font-weight: 700; }
+.organization-activation-checklist li.complete { color: var(--good); }
+.organization-activation-checklist a { color: inherit; text-decoration: none; }
+.organization-activation-checklist a:hover { text-decoration: underline; }
 .organization-title { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 14px; }
 .organization-title h2 { margin: 8px 0 4px; }
 .organization-title p { margin: 0; }
 .organization-counts { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.organization-title .organization-counts { display: grid; justify-items: end; gap: 8px; }
+.organization-counts .btn { font-size: 12px; }
 .organization-profile-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 14px; align-items: end; }
 .organization-profile-form .field:nth-child(3) { grid-column: 1 / -1; }
 .organization-profile-form .btn { justify-self: start; margin-bottom: 14px; }
@@ -1176,4 +1184,56 @@ textarea { resize: vertical; width: 100%; }
   .organization-link-form { align-items: stretch; flex-direction: column; }
   .organization-workspace { align-items: flex-start; flex-wrap: wrap; }
   .organization-workspace strong { flex: 1 1 100%; }
+}
+
+/* ---------- organization onboarding ---------- */
+.onboarding-page { max-width: 1180px; margin: 0 auto; padding: 24px; }
+.onboarding-topbar { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 20px; }
+.onboarding-topbar h1 { margin: 8px 0 0; }
+.onboarding-topbar .eyebrow { margin: 0; }
+.onboarding-progress { height: 7px; overflow: hidden; border-radius: 999px; background: var(--chip); margin: 0 0 22px; }
+.onboarding-progress-fill { height: 100%; border-radius: inherit; background: linear-gradient(90deg, #60a5fa, var(--accent)); transition: width 0.2s ease; }
+.onboarding-layout { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 18px; align-items: start; }
+.onboarding-steps { display: grid; gap: 8px; }
+.onboarding-step { display: flex; align-items: center; gap: 10px; min-height: 46px; padding: 8px 10px; border: 1px solid transparent; border-radius: 11px; background: transparent; color: var(--muted); text-align: left; }
+.onboarding-step:hover { background: var(--chip); }
+.onboarding-step.active { border-color: var(--line); background: var(--card); color: var(--ink); }
+.onboarding-step.resolved .onboarding-step-number { background: var(--good-soft); color: var(--good); }
+.onboarding-step-number { display: grid; place-items: center; width: 28px; height: 28px; flex: none; border-radius: 50%; background: var(--chip); color: var(--muted); font-size: 12px; font-weight: 700; }
+.onboarding-panel { display: grid; gap: 14px; min-width: 0; }
+.onboarding-panel h2 { margin: 0 0 8px; }
+.onboarding-panel h3 { margin: 22px 0 8px; font-size: 15px; }
+.onboarding-panel p { margin: 0 0 12px; }
+.onboarding-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 14px; }
+.onboarding-fields .field:has(textarea) { grid-column: 1 / -1; }
+.onboarding-inline-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 10px; }
+.onboarding-inline-form .field { margin-bottom: 12px; }
+.onboarding-chip-list { display: flex; flex-wrap: wrap; gap: 7px; }
+.onboarding-chip { padding: 5px 9px; border: 1px solid var(--line); border-radius: 999px; background: var(--chip); color: var(--muted); font-size: 12px; }
+.onboarding-template-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 16px 0; }
+.onboarding-template { display: grid; align-content: start; gap: 7px; min-height: 115px; padding: 13px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); color: var(--ink); text-align: left; }
+.onboarding-template:hover { border-color: var(--accent); }
+.onboarding-template.selected { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 25%, transparent); }
+.onboarding-template span, .onboarding-template small { color: var(--muted); font-size: 12px; line-height: 1.45; }
+.onboarding-template small { padding-top: 3px; }
+.onboarding-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
+.onboarding-actions .link-btn { margin-left: auto; }
+.onboarding-review { display: grid; gap: 0; margin: 18px 0; border-top: 1px solid var(--line); }
+.onboarding-review > div { display: flex; justify-content: space-between; gap: 14px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.onboarding-review dt { color: var(--muted); }
+.onboarding-review dd { margin: 0; font-weight: 600; text-align: right; overflow-wrap: anywhere; }
+@media (max-width: 760px) {
+  .onboarding-layout { grid-template-columns: minmax(0, 1fr); }
+  .onboarding-steps { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
+  .onboarding-step { justify-content: center; padding: 6px 3px; }
+  .onboarding-step > span:last-child { display: none; }
+}
+@media (max-width: 520px) {
+  .onboarding-page { padding: 16px; }
+  .onboarding-topbar { align-items: flex-start; flex-direction: column; }
+  .onboarding-fields, .onboarding-template-grid { grid-template-columns: minmax(0, 1fr); }
+  .onboarding-fields .field:has(textarea) { grid-column: auto; }
+  .onboarding-inline-form { grid-template-columns: minmax(0, 1fr); }
+  .onboarding-review > div { align-items: flex-start; flex-direction: column; gap: 4px; }
+  .onboarding-review dd { text-align: left; }
 }

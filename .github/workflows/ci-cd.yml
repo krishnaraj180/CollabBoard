@@ -29,12 +29,12 @@ jobs:
       - name: Cache MongoDB Memory Server binary
         uses: actions/cache@v4
         with:
-          path: server/node_modules/.cache/mongodb-memory-server
+          path: ${{ runner.temp }}/mongodb-memory-server
           key: ${{ runner.os }}-mongodb-memory-server-7.0.24
       - name: Pin test database binary
         run: |
           echo "MONGOMS_VERSION=7.0.24" >> "$GITHUB_ENV"
-          echo "MONGOMS_DOWNLOAD_DIR=${{ github.workspace }}/server/node_modules/.cache/mongodb-memory-server" >> "$GITHUB_ENV"
+          echo "MONGOMS_DOWNLOAD_DIR=${{ runner.temp }}/mongodb-memory-server" >> "$GITHUB_ENV"
       - name: Install server dependencies
         working-directory: server
         run: npm ci
@@ -76,12 +76,12 @@ jobs:
           cache-dependency-path: server/package-lock.json
       - uses: actions/cache@v4
         with:
-          path: server/node_modules/.cache/mongodb-memory-server
+          path: ${{ runner.temp }}/mongodb-memory-server
           key: ${{ runner.os }}-mongodb-memory-server-7.0.24
       - name: Pin test database binary
         run: |
           echo "MONGOMS_VERSION=7.0.24" >> "$GITHUB_ENV"
-          echo "MONGOMS_DOWNLOAD_DIR=${{ github.workspace }}/server/node_modules/.cache/mongodb-memory-server" >> "$GITHUB_ENV"
+          echo "MONGOMS_DOWNLOAD_DIR=${{ runner.temp }}/mongodb-memory-server" >> "$GITHUB_ENV"
       - name: Install server dependencies
         working-directory: server
         run: npm ci

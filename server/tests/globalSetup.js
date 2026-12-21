@@ -19,12 +19,12 @@ async function freePort() {
   return port;
 }
 
-async function withTimeout(promise, label) {
+async function withTimeout(promise, label, timeoutMs = STARTUP_TIMEOUT_MS) {
   let timer;
   try {
     return await Promise.race([
       promise,
-      new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`${label} exceeded ${STARTUP_TIMEOUT_MS}ms`)), STARTUP_TIMEOUT_MS); }),
+      new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`${label} exceeded ${timeoutMs}ms`)), timeoutMs); }),
     ]);
   } finally {
     clearTimeout(timer);
@@ -49,7 +49,7 @@ module.exports = async function globalSetup() {
   process.env.COLLABBOARD_TEST_RUN_ID = runId;
   const instances = [];
   try {
-    await withTimeout(MongoBinary.getPath({ version: MONGO_VERSION, downloadDir: DOWNLOAD_DIR }), "MongoDB binary download");
+    await withTimeout(MongoBinary.getPath({ version: MONGO_VERSION, downloadDir: DOWNLOAD_DIR }), "MongoDB binary download", 300000);
     for (let index = 1; index <= workerCount(); index += 1) {
       const dbPath = path.join(TEST_ROOT, runId, `worker-${index}`);
       fs.mkdirSync(dbPath, { recursive: true });

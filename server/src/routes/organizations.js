@@ -6,6 +6,7 @@ const roleController = require("../controllers/roleController");
 const auditController = require("../controllers/auditController");
 const rateLimit = require("express-rate-limit");
 const workflowTemplates = require("../controllers/workflowTemplateController");
+const onboarding = require("../controllers/onboardingController");
 
 const invitationRateLimit = rateLimit({ windowMs: 15 * 60 * 1000, max: 30, standardHeaders: true, legacyHeaders: false, message: { error: "Too many invitation requests, try again later" } });
 
@@ -18,6 +19,10 @@ router.post("/:id/suspend", organizations.suspendOrganization);
 router.post("/:id/reinstate", organizations.reinstateOrganization);
 router.get("/:id/export", organizations.exportOrganization);
 router.use("/:id", resolveOrganizationContext);
+router.get("/:id/onboarding", onboarding.get);
+router.patch("/:id/onboarding/steps", validate(onboarding.stepUpdateSchema), onboarding.updateStep);
+router.post("/:id/onboarding/workspace", validate(onboarding.workspaceSchema), onboarding.createWorkspace);
+router.post("/:id/onboarding/complete", validate(onboarding.completeSchema), onboarding.complete);
 router.get("/:id", organizations.getOne);
 router.get("/:id/workflow-templates", workflowTemplates.list);
 router.post("/:id/workflow-templates/clone", validate(workflowTemplates.cloneSchema), workflowTemplates.clone);
