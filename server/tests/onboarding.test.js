@@ -64,10 +64,16 @@ describe("organization onboarding", () => {
     expect(await Workspace.countDocuments({ organizationId })).toBe(1);
     expect(await Channel.countDocuments({ workspace: workspaceResult.body.workspace._id, name: "general" })).toBe(1);
 
+    const currentOnboarding = await request(app)
+      .get(`/api/organizations/${organizationId}/onboarding`)
+      .set("Cookie", cookie);
+    expect(currentOnboarding.status).toBe(200);
+    const expectedRevision = currentOnboarding.body.onboarding.revision;
+
     const incomplete = await request(app)
       .post(`/api/organizations/${organizationId}/onboarding/complete`)
       .set("Cookie", cookie)
-      .send({ expectedRevision: retriedWorkspace.body.onboarding.revision });
+      .send({ expectedRevision });
     expect(incomplete.status).toBe(400);
 
     const inviteStep = await request(app)
@@ -77,7 +83,7 @@ describe("organization onboarding", () => {
         step: "invite_team",
         status: "skipped",
         nextStep: "review",
-        expectedRevision: retriedWorkspace.body.onboarding.revision,
+        expectedRevision,
       });
     expect(inviteStep.status).toBe(200);
 

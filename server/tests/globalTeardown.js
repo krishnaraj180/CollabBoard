@@ -13,25 +13,38 @@ function killProcess(pid) {
 
 async function stopMongoProcess(mongo, pid) {
   const mongoPid = pid || mongo?.servers?.[0]?.instanceInfo?.instance?.mongodProcess?.pid || null;
-  if (mongoPid) {
-    try {
-      process.kill(mongoPid, 0);
-      killProcess(mongoPid);
-    } catch {
-      // The process exited during normal teardown.
-    }
-  }
+  let timedOut = false;
+  let stopError = null;
   let timer;
   if (mongo) {
     try {
       await Promise.race([
         mongo.stop(),
-        new Promise((resolve) => { timer = setTimeout(resolve, 10_000); }),
+        new Promise((resolve) => {
+          timer = setTimeout(() => {
+            timedOut = true;
+            resolve();
+          }, 10_000);
+        }),
       ]);
+    } catch (error) {
+      stopError = error;
     } finally {
       clearTimeout(timer);
     }
   }
+
+  if (mongoPid && (!mongo || timedOut || stopError)) {
+    try {
+      process.kill(mongoPid, 0);
+      killProcess(mongoPid);
+    } catch (error) {
+      if (error.code !== "ESRCH") throw error;
+    }
+  }
+
+  if (timedOut) throw new Error(`MongoDB process ${mongoPid} did not stop gracefully within 10000ms`);
+  if (stopError) throw stopError;
 }
 
 module.exports = async function globalTeardown() {

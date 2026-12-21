@@ -32,8 +32,8 @@ for (const hook of [
   "updateOne", "updateMany", "findOneAndUpdate", "replaceOne", "findOneAndReplace",
   "deleteOne", "deleteMany", "findOneAndDelete", "remove",
 ]) {
-  auditLogSchema.pre(hook, function blockAuditMutation(next) {
-    next(immutableError());
+  auditLogSchema.pre(hook, function blockAuditMutation() {
+    throw immutableError();
   });
 }
 
