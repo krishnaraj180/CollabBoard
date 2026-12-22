@@ -363,6 +363,8 @@ const create = asyncHandler(async (req, res) => {
     userId: req.user._id,
     role: "organization_owner",
   });
+  const { initializeFreeSubscription } = require("../services/subscriptionService");
+  await initializeFreeSubscription(organization._id, req.user._id);
   await grantUser(req.app.get("io"), organization._id, req.user._id);
   res.status(201).json({ organization: await formatOrganization(organization) });
 });
@@ -612,6 +614,8 @@ const inviteMember = asyncHandler(async (req, res) => {
   if (req.body.role === "organization_admin" && req.user.platformRole !== "super_admin" && membership?.role !== "organization_admin") {
     throw new AppError("Only an organization administrator can invite another administrator", 403);
   }
+  const { assertResourceCapacity } = require("../services/entitlementService");
+  await assertResourceCapacity(organization._id, "seats", 1);
 
   await OrganizationInvitation.updateMany(
     { organization: organization._id, email, acceptedAt: null, revokedAt: null },

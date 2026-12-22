@@ -5,9 +5,13 @@ const { connectDb, disconnectDb } = require("../config/db");
 
 async function seedPlans() {
   for (const definition of PLAN_DEFINITIONS) {
-    await Plan.updateOne({ key: definition.key }, { $set: definition }, { upsert: true });
+    await Plan.updateOne(
+      { key: definition.key, version: definition.version || 1 },
+      { $set: definition },
+      { upsert: true }
+    );
   }
-  return PLAN_DEFINITIONS.map(({ key, name }) => ({ key, name }));
+  return PLAN_DEFINITIONS.map(({ key, version, name }) => ({ key, version, name }));
 }
 
 async function main() {
@@ -16,6 +20,12 @@ async function main() {
   await disconnectDb();
 }
 
-if (require.main === module) main().catch(async (error) => { console.error(`Plan seed failed: ${error.message}`); await mongoose.disconnect().catch(() => {}); process.exitCode = 1; });
+if (require.main === module) {
+  main().catch(async (error) => {
+    console.error(`Plan seed failed: ${error.message}`);
+    await mongoose.disconnect().catch(() => {});
+    process.exitCode = 1;
+  });
+}
 
 module.exports = { seedPlans };

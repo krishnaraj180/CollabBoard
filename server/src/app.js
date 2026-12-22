@@ -14,6 +14,8 @@ const workspaceRoutes = require("./routes/workspaces");
 const organizationRoutes = require("./routes/organizations");
 const projectRoutes = require("./routes/projects");
 const channelRoutes = require("./routes/channels");
+const planRoutes = require("./routes/planRoutes");
+const subscriptionRoutes = require("./routes/subscriptionRoutes");
 const notificationController = require("./controllers/notificationController");
 const fileController = require("./controllers/fileController");
 
@@ -55,8 +57,10 @@ function createApp() {
   });
 
   app.use("/api/auth", authRoutes);
+  app.use("/api/plans", planRoutes);
   app.use("/api/workspaces", requireAuth, workspaceRoutes);
   app.use("/api/organizations", requireAuth, organizationRoutes);
+  app.use("/api/organizations/:organizationId", subscriptionRoutes);
   app.use("/api/projects", requireAuth, projectRoutes);
   app.use("/api/channels", requireAuth, channelRoutes);
   app.get("/api/notifications", requireAuth, notificationController.list);
