@@ -10,6 +10,7 @@ const { DEFAULT_DEPARTMENTS } = require("../utils/organization");
 const { grantUser, roomsForWorkspace } = require("../services/realtimeAccess");
 const { ensureGeneralChannel } = require("../services/workspaceBootstrap");
 const { getWorkspaceTemplate, publicWorkspaceTemplates, WORKSPACE_TEMPLATES } = require("../config/workspaceTemplates");
+const { assertResourceCapacity } = require("../services/entitlementService");
 
 const STEP_KEYS = ["organization", "structure", "workspace", "invite_team", "review"];
 const OPTIONAL_STEPS = new Set(["structure", "invite_team"]);
@@ -195,6 +196,7 @@ const createWorkspace = asyncHandler(async (req, res) => {
   }
   const template = getWorkspaceTemplate(req.body.templateKey);
   if (!template) throw new AppError("Workspace template not found", 404);
+  if (!onboarding.workspaceId) await assertResourceCapacity(organization._id, "workspaces", 1);
 
   let workspaceId = onboarding.workspaceId;
   let generalChannelId = onboarding.generalChannelId;

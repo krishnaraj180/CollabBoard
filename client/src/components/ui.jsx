@@ -84,3 +84,75 @@ export function ActivityFeed({ items }) {
     </ul>
   );
 }
+
+
+export function PageHeader({ title, description, actions }) {
+  return (
+    <header className="cb-page-header">
+      <div>
+        <h1 className="cb-page-title">{title}</h1>
+        {description && <p className="cb-page-description">{description}</p>}
+      </div>
+      {actions && <div className="cb-page-actions">{actions}</div>}
+    </header>
+  );
+}
+
+export function SectionCard({ title, subtitle, actions, children, className = "" }) {
+  return (
+    <section className={`cb-section-card ${className}`.trim()}>
+      {(title || actions) && (
+        <div className="cb-section-card-header">
+          <div>
+            {title && <h2 className="cb-section-card-title">{title}</h2>}
+            {subtitle && <p className="cb-section-card-subtitle">{subtitle}</p>}
+          </div>
+          {actions && <div className="cb-page-actions">{actions}</div>}
+        </div>
+      )}
+      <div className="cb-section-card-body">{children}</div>
+    </section>
+  );
+}
+
+export function GradientMetricCard({ label, value, icon, meta, gradient = "blue-lavender" }) {
+  const gradClass = gradient ? `grad-${gradient}` : "";
+  return (
+    <div className={`cb-metric-card ${gradClass}`.trim()}>
+      <div className="cb-metric-top">
+        <span className="cb-metric-label">{label}</span>
+        {icon && <span className="cb-metric-icon" aria-hidden="true">{icon}</span>}
+      </div>
+      <div className="cb-metric-value">{value}</div>
+      {meta && <div className="cb-metric-meta">{meta}</div>}
+    </div>
+  );
+}
+
+export function EmptyState({ title = "Nothing here yet", description, action }) {
+  return (
+    <div className="cb-empty-state">
+      <h3>{title}</h3>
+      {description && <p>{description}</p>}
+      {action && <div style={{ marginTop: 6 }}>{action}</div>}
+    </div>
+  );
+}
+
+export function ErrorState({ title = "Something went wrong", description, onRetry }) {
+  return (
+    <div className="cb-error-state" role="alert">
+      <h3>{title}</h3>
+      {description && <p>{description}</p>}
+      {onRetry && (
+        <button type="button" className="btn btn-secondary" onClick={onRetry} style={{ marginTop: 6 }}>
+          Try again
+        </button>
+      )}
+    </div>
+  );
+}
+
+export function LoadingSkeleton({ width = "100%", height = 16, style = {} }) {
+  return <span className="cb-skeleton" style={{ width, height, ...style }} aria-hidden="true" />;
+}

@@ -118,6 +118,13 @@ const createMessage = asyncHandler(async (req, res) => {
   requireWritableMember(membership);
   assertChannelMember(channel, req.user._id);
 
+  const uploadedBytes = (req.files || []).reduce((total, file) => total + (Number(file.size) || 0), 0);
+  if (uploadedBytes > 0 && workspace.organizationId) {
+    const { assertFeatureAccess, assertResourceCapacity } = require("../services/entitlementService");
+    await assertFeatureAccess(workspace.organizationId, "fileUploads");
+    await assertResourceCapacity(workspace.organizationId, "storageBytes", uploadedBytes);
+  }
+
   const body = (req.body.body || "").trim();
   const attachments = (req.files || []).map((file) => ({
     filename: file.filename,

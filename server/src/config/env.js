@@ -11,6 +11,7 @@ function required(name) {
 
 const isTest = process.env.NODE_ENV === "test";
 const isProd = process.env.NODE_ENV === "production";
+const billingEnabled = (process.env.BILLING_ENABLED || "false").toLowerCase() === "true";
 const tenantEnforcement = (process.env.TENANT_ENFORCEMENT || "off").toLowerCase();
 if (!["off", "log", "on"].includes(tenantEnforcement)) {
   throw new Error("TENANT_ENFORCEMENT must be off, log, or on");
@@ -49,6 +50,18 @@ const env = {
   tenantEnforcementOverride: process.env.TENANT_ENFORCEMENT_OVERRIDE === "true",
   redisUrl: process.env.REDIS_URL || "",
   auditRetentionDays: Number(process.env.AUDIT_RETENTION_DAYS || 365),
+  billingEnabled,
+  billingProvider: (process.env.BILLING_PROVIDER || "razorpay").toLowerCase(),
+  razorpayMode: (process.env.RAZORPAY_MODE || "test").toLowerCase(),
+  razorpayKeyId: process.env.RAZORPAY_KEY_ID || "",
+  razorpayKeySecret: process.env.RAZORPAY_KEY_SECRET || "",
+  razorpayWebhookSecret: process.env.RAZORPAY_WEBHOOK_SECRET || "",
+  billingDefaultCurrency: (process.env.BILLING_DEFAULT_CURRENCY || "INR").toUpperCase(),
+  billingGracePeriodDays: Number(process.env.BILLING_GRACE_PERIOD_DAYS || 3),
+  platformAdminEnabled: (process.env.PLATFORM_ADMIN_ENABLED || "false").toLowerCase() === "true",
+  platformAdminRequireMfa: (process.env.PLATFORM_ADMIN_REQUIRE_MFA || "true").toLowerCase() === "true",
+  platformAdminSessionTtlMinutes: Number(process.env.PLATFORM_ADMIN_SESSION_TTL_MINUTES || 30),
+  platformAdminRecentAuthMinutes: Number(process.env.PLATFORM_ADMIN_RECENT_AUTH_MINUTES || 10),
 };
 
 function validateStartupEnv() {
@@ -61,6 +74,14 @@ function validateStartupEnv() {
   if (env.isProd && !env.redisUrl) errors.push("REDIS_URL is required in production");
   if (env.isProd && env.clientOrigins.some((origin) => !origin.startsWith("https://"))) errors.push("CLIENT_ORIGIN must use HTTPS in production");
   if (env.cookieSameSite === "none" && !env.isProd && env.clientOrigins.some((origin) => origin.startsWith("http://"))) errors.push("COOKIE_SAME_SITE=none with an HTTP client origin is unsafe");
+  if (env.billingEnabled) {
+    if (env.billingProvider !== "razorpay") errors.push("BILLING_PROVIDER must be razorpay when billing is enabled");
+    if (!["test", "live"].includes(env.razorpayMode)) errors.push("RAZORPAY_MODE must be test or live");
+    if (!env.razorpayKeyId || !env.razorpayKeySecret || !env.razorpayWebhookSecret) errors.push("Razorpay key, secret and webhook secret are required when billing is enabled");
+    if (env.razorpayMode === "live" && !env.isProd) errors.push("Live Razorpay mode is only allowed in production");
+    if (env.billingDefaultCurrency !== "INR") errors.push("Razorpay billing currently supports only INR in this integration");
+    if (!Number.isInteger(env.billingGracePeriodDays) || env.billingGracePeriodDays < 0 || env.billingGracePeriodDays > 30) errors.push("BILLING_GRACE_PERIOD_DAYS must be between 0 and 30");
+  }
   if (errors.length) throw new Error(`Environment validation failed:\n- ${errors.join("\n- ")}`);
 }
 

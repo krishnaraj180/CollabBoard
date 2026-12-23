@@ -2,6 +2,7 @@ const jwt = require("jsonwebtoken");
 const { env } = require("../config/env");
 
 const COOKIE = "cb_token";
+const PLATFORM_COOKIE = "cb_platform_token";
 const SESSION_POLICIES = Object.freeze({
   STANDARD: "standard",
   REMEMBERED: "remembered",
@@ -16,6 +17,10 @@ function signToken(userId, tokenVersion = 0, sessionPolicy = SESSION_POLICIES.ST
   });
 }
 
+function signPlatformToken(userId, tokenVersion = 0, sessionId) {
+  return jwt.sign({ sub: String(userId), ver: tokenVersion, scope: "platform", sid: sessionId }, env.jwtSecret, { expiresIn: `${env.platformAdminSessionTtlMinutes || 30}m`, audience: "collabboard-platform-admin" });
+}
+
 function sessionCookieMaxAge(sessionPolicy = SESSION_POLICIES.STANDARD) {
   if (sessionPolicy === SESSION_POLICIES.REMEMBERED) return REMEMBERED_SESSION_MS;
   if (sessionPolicy === SESSION_POLICIES.BROWSER) return null;
@@ -25,6 +30,10 @@ function sessionCookieMaxAge(sessionPolicy = SESSION_POLICIES.STANDARD) {
 function verifyToken(token) {
   return jwt.verify(token, env.jwtSecret);
 }
+
+function setPlatformCookie(res, token) { res.cookie(PLATFORM_COOKIE, token, cookieOptions()); }
+function clearPlatformCookie(res) { res.clearCookie(PLATFORM_COOKIE, { ...cookieOptions(), maxAge: 0 }); }
+function readPlatformToken(req) { return req.cookies?.[PLATFORM_COOKIE]; }
 
 function cookieOptions(maxAge = env.sessionMaxAgeMs) {
   const options = {
@@ -51,12 +60,17 @@ function readToken(req) {
 
 module.exports = {
   COOKIE,
+  PLATFORM_COOKIE,
   SESSION_POLICIES,
   REMEMBERED_SESSION_MS,
   signToken,
+  signPlatformToken,
   sessionCookieMaxAge,
   verifyToken,
   setAuthCookie,
   clearAuthCookie,
   readToken,
+  setPlatformCookie,
+  clearPlatformCookie,
+  readPlatformToken,
 };
