@@ -23,7 +23,7 @@ async function computeOrganizationUsage(organizationId) {
 
   const now = new Date();
   const pendingInvites = await OrganizationInvitation.find({
-    organizationId,
+    organization: organizationId,
     status: "pending",
     expiresAt: { $gt: now },
   })

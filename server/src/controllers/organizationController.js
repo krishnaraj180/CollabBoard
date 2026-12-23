@@ -28,6 +28,7 @@ const { seedSystemRoles } = require("../services/roleService");
 const { recordAuditEvent } = require("../services/audit");
 const { log } = require("../utils/logger");
 const { organizationSuspended, tenantNotFound } = require("../utils/tenantErrors");
+const { assertResourceCapacity } = require("../services/entitlementService");
 
 const MAX_INVITATIONS = 50;
 const MAX_BULK_MEMBER_ACTIONS = 50;
@@ -365,6 +366,8 @@ const create = asyncHandler(async (req, res) => {
   });
   const { initializeFreeSubscription } = require("../services/subscriptionService");
   await initializeFreeSubscription(organization._id, req.user._id);
+  const { getOrCreateUsage } = require("../services/usageService");
+  await getOrCreateUsage(organization._id);
   await grantUser(req.app.get("io"), organization._id, req.user._id);
   res.status(201).json({ organization: await formatOrganization(organization) });
 });
@@ -396,6 +399,7 @@ const update = asyncHandler(async (req, res) => {
 const createLocation = asyncHandler(async (req, res) => {
   const organization = await loadOrganization(req.params.id, req.user);
   await requireOrganizationPermission(organization, req.user, "organization:update");
+  await assertResourceCapacity(organization._id, "locations", 1);
   assertUniqueNames([req.body.name, ...organization.locations.map((location) => location.name)], "Location names");
   const { workspaceId, ...locationData } = req.body;
   const location = organization.locations.create(locationData);
@@ -543,6 +547,7 @@ const decideProposal = asyncHandler(async (req, res) => {
   if (workspaces.length !== locations.length) {
     throw new AppError("A selected location workspace is not linked to this organization", 400);
   }
+  await assertResourceCapacity(organization._id, "projects", locations.length);
 
   proposal = await ProjectProposal.findOneAndUpdate(
     { _id: proposal._id, status: "pending_ceo" },
@@ -825,6 +830,7 @@ const removeMember = asyncHandler(async (req, res) => {
 const createDepartment = asyncHandler(async (req, res) => {
   const organization = await loadOrganization(req.params.id, req.user);
   await requireOrganizationPermission(organization, req.user, "organization:departments");
+  await assertResourceCapacity(organization._id, "departments", 1);
   assertUniqueNames([req.body.name, ...organization.departments.map((department) => department.name)], "Department names");
   assertUniqueNames(req.body.positions, "Position names");
   organization.departments.push(req.body);
@@ -1014,8 +1020,13 @@ const bulkInvite = asyncHandler(async (req, res) => {
   const organization = await loadOrganization(req.params.id, req.user);
   const actor = await requireOrganizationPermission(organization, req.user, "organization:invite");
   if (req.body.role === "organization_admin" && req.user.platformRole !== "super_admin" && actor?.role !== "organization_admin") throw new AppError("Only an organization administrator can invite another administrator", 403);
+  const inviteEmails = [...new Set(req.body.emails.map((value) => value.toLowerCase()))];
+  const inviteUsers = await User.find({ email: { $in: inviteEmails } }).select("_id email").lean();
+  const memberIds = new Set(organization.members.map((member) => getMemberUserId(member)));
+  const newInviteCount = inviteUsers.filter((user) => !memberIds.has(String(user._id))).length;
+  if (newInviteCount) await assertResourceCapacity(organization._id, "seats", newInviteCount);
   const results = [];
-  for (const rawEmail of [...new Set(req.body.emails.map((value) => value.toLowerCase()))]) {
+  for (const rawEmail of inviteEmails) {
     const invitee = await User.findOne({ email: rawEmail }).select("name email");
     if (!invitee) { results.push({ email: rawEmail, ok: false, error: "No account exists for that email" }); continue; }
     if (organization.members.some((member) => getMemberUserId(member) === String(invitee._id))) { results.push({ email: rawEmail, ok: false, error: "User is already an organization member" }); continue; }

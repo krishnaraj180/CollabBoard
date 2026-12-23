@@ -1,6 +1,6 @@
 /**
  * Phase 3-ready billing provider abstraction.
- * Live payment gateways (Razorpay, Stripe) are intentionally unimplemented in Phase 2.
+ * Provider-neutral interface for server-side billing integrations.
  */
 class BillingProvider {
   constructor(name = "base") {
@@ -12,7 +12,7 @@ class BillingProvider {
   }
 
   async createCheckout() {
-    throw new Error(`${this.name}: createCheckout is not implemented in Phase 2`);
+    throw new Error(`${this.name}: createCheckout is not implemented`);
   }
 
   async getSubscription() {
@@ -24,7 +24,7 @@ class BillingProvider {
   }
 
   async verifyWebhook() {
-    throw new Error(`${this.name}: verifyWebhook is not implemented in Phase 2`);
+    throw new Error(`${this.name}: verifyWebhook is not implemented`);
   }
 }
 

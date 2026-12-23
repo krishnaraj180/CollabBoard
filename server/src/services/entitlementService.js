@@ -122,8 +122,14 @@ async function getResourceUsage(organizationId, resourceKey) {
 
 async function canConsumeResource(organizationId, resourceKey, amount = 1) {
   const entitlements = await getOrganizationEntitlements(organizationId);
-  if (entitlements.isSuspended) {
-    return { allowed: false, reason: "SUBSCRIPTION_SUSPENDED", limit: 0, currentUsage: 0 };
+  if (entitlements.isSuspended || entitlements.isExpired) {
+    return {
+      allowed: false,
+      reason: entitlements.isExpired ? "SUBSCRIPTION_EXPIRED" : "SUBSCRIPTION_SUSPENDED",
+      limit: 0,
+      currentUsage: 0,
+      plan: entitlements.plan.key,
+    };
   }
   const limit = entitlements.limits[resourceKey];
   if (limit === null || limit === undefined) {
@@ -182,8 +188,16 @@ async function assertResourceCapacity(organizationId, resourceKey, amount = 1) {
   }
 
   throw buildPlanError(
-    `${resourceKey} limit reached for ${check.plan || "current"} plan`,
-    PLAN_ERROR_CODES.PLAN_LIMIT_EXCEEDED,
+    check.reason === "SUBSCRIPTION_EXPIRED"
+      ? "Organization subscription has expired"
+      : check.reason === "SUBSCRIPTION_SUSPENDED"
+        ? "Organization subscription is suspended"
+        : `${resourceKey} limit reached for ${check.plan || "current"} plan`,
+    check.reason === "SUBSCRIPTION_EXPIRED"
+      ? PLAN_ERROR_CODES.SUBSCRIPTION_INACTIVE
+      : check.reason === "SUBSCRIPTION_SUSPENDED"
+        ? PLAN_ERROR_CODES.SUBSCRIPTION_SUSPENDED
+        : PLAN_ERROR_CODES.PLAN_LIMIT_EXCEEDED,
     403,
     {
       resource: resourceKey,

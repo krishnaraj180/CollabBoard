@@ -18,6 +18,9 @@ const planRoutes = require("./routes/planRoutes");
 const subscriptionRoutes = require("./routes/subscriptionRoutes");
 const notificationController = require("./controllers/notificationController");
 const fileController = require("./controllers/fileController");
+const { handleRazorpayWebhook } = require("./controllers/billingWebhookController");
+const platformAuthRoutes = require("./routes/platformAuth");
+const platformAdminRoutes = require("./routes/platformAdmin");
 
 function createApp() {
   const app = express();
@@ -36,6 +39,7 @@ function createApp() {
     })
   );
   app.use(validateOrigin);
+  app.post("/api/billing/webhooks/razorpay", express.raw({ type: "application/json", limit: "256kb" }), handleRazorpayWebhook);
   app.use(express.json({ limit: "1mb" }));
   app.use(cookieParser());
   app.use("/api", rateLimit({
@@ -57,6 +61,8 @@ function createApp() {
   });
 
   app.use("/api/auth", authRoutes);
+  app.use("/api/platform/auth", platformAuthRoutes);
+  app.use("/api/platform", platformAdminRoutes);
   app.use("/api/plans", planRoutes);
   app.use("/api/workspaces", requireAuth, workspaceRoutes);
   app.use("/api/organizations", requireAuth, organizationRoutes);

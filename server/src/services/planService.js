@@ -3,15 +3,12 @@ const { PLAN_DEFINITIONS } = require("../config/plans");
 const { PLAN_KEYS } = require("../constants/subscription");
 
 async function ensurePlansSeeded() {
-  const count = await Plan.countDocuments();
-  if (count === 0) {
-    for (const def of PLAN_DEFINITIONS) {
-      await Plan.updateOne(
-        { key: def.key, version: def.version || 1 },
-        { $setOnInsert: def },
-        { upsert: true }
-      );
-    }
+  for (const def of PLAN_DEFINITIONS) {
+    await Plan.updateOne(
+      { key: def.key, version: def.version || 1 },
+      { $setOnInsert: def },
+      { upsert: true }
+    );
   }
 }
 

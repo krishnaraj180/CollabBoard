@@ -40,7 +40,7 @@ async function main() {
     log("info", "server.started", { port: env.port, environment: env.nodeEnv, organizationId: null });
   });
 
-  // Let in-flight requests finish when the host stops the container.
+  // Let in-flight requests finish when the host stops the server.
   const shutdown = (signal) => {
     log("info", "server.shutdown", { signal, organizationId: null });
     io.close();

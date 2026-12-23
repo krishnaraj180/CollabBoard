@@ -20,6 +20,8 @@ const userSchema = new mongoose.Schema(
       theme: { type: String, enum: ["light", "dark", "system"], default: "system" },
       compactAccountDisplay: { type: Boolean, default: false },
     },
+    // Legacy field retained for backward compatibility; platform authorization is
+    // now owned by PlatformAdministrator and is never assigned from organization roles.
     platformRole: { type: String, enum: ["super_admin"], default: null },
     lastSeenAt: { type: Date, default: Date.now },
     tokenVersion: { type: Number, default: 0 },

@@ -4,6 +4,7 @@ const { resolveOrganizationContext } = require("../middleware/organizationContex
 const { validate } = require("../middleware/validate");
 const { AppError } = require("../utils/errors");
 const subCtrl = require("../controllers/subscriptionController");
+const billingCtrl = require("../controllers/billingController");
 
 const router = express.Router({ mergeParams: true });
 
@@ -29,5 +30,13 @@ router.post("/subscription/trial", requireOrganizationAdmin, validate(subCtrl.tr
 router.post("/subscription/change-preview", requireOrganizationAdmin, validate(subCtrl.planChangeSchema), subCtrl.changePreview);
 router.post("/subscription/change-request", requireOrganizationAdmin, validate(subCtrl.planChangeSchema), subCtrl.changeRequest);
 router.post("/usage/reconcile", requireOrganizationAdmin, subCtrl.reconcileUsage);
+router.get("/billing/profile", requireOrganizationAdmin, billingCtrl.getProfile);
+router.patch("/billing/profile", requireOrganizationAdmin, validate(billingCtrl.profileSchema), billingCtrl.updateProfile);
+router.post("/billing/checkout", requireOrganizationAdmin, validate(billingCtrl.checkoutSchema), billingCtrl.checkout);
+router.post("/billing/verify", requireOrganizationAdmin, validate(billingCtrl.verifySchema), billingCtrl.verify);
+router.post("/billing/cancel", requireOrganizationAdmin, billingCtrl.cancel);
+router.get("/billing/payments", requireOrganizationAdmin, billingCtrl.payments);
+router.get("/billing/invoices", requireOrganizationAdmin, billingCtrl.invoices);
+router.get("/billing/sessions", requireOrganizationAdmin, billingCtrl.sessions);
 
 module.exports = router;

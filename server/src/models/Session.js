@@ -3,6 +3,7 @@ const mongoose = require("mongoose");
 const sessionSchema = new mongoose.Schema(
   {
     user: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true, index: true },
+    scope: { type: String, enum: ["customer", "platform"], default: "customer", index: true },
     sidHash: { type: String, required: true, unique: true, select: false },
     createdAt: { type: Date, default: Date.now },
     lastActivityAt: { type: Date, default: Date.now },
