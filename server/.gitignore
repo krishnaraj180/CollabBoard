@@ -8,3 +8,4 @@ node_modules
 .env.example
 !.env.example
 migration-reports/
+.test-mongodb/

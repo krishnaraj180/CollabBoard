@@ -57,7 +57,7 @@ module.exports = async function globalSetup() {
       const mongo = await withTimeout(MongoMemoryReplSet.create({
         binary: { version: MONGO_VERSION, downloadDir: DOWNLOAD_DIR },
         replSet: { count: 1 },
-        instance: { port, dbPath, dbName: workerDatabaseName(index, runId), launchTimeout: STARTUP_TIMEOUT_MS },
+        instanceOpts: [{ port, dbPath, dbName: workerDatabaseName(index, runId), launchTimeout: STARTUP_TIMEOUT_MS }],
       }), `MongoDB worker ${index} startup`);
       instances.push({ mongo, uri: mongo.getUri(), dbPath, port, workerId: index, pid: mongo.servers?.[0]?.instanceInfo?.instance?.mongodProcess?.pid || null });
     }

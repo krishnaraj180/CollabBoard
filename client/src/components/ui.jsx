@@ -56,9 +56,9 @@ export function ProgressBar({ percent = 0, label }) {
   );
 }
 
-export function StatCard({ label, value, tone = "", hint }) {
+export function StatCard({ label, value, tone = "", hint, variant = "" }) {
   return (
-    <div className={`stat-card ${tone}`}>
+    <div className={`stat-card ${tone} ${variant ? `stat-card--${variant}` : ""}`.trim()}>
       <div className="stat-value">{value}</div>
       <div className="stat-label">{label}</div>
       {hint && <div className="muted">{hint}</div>}
@@ -98,9 +98,9 @@ export function PageHeader({ title, description, actions }) {
   );
 }
 
-export function SectionCard({ title, subtitle, actions, children, className = "" }) {
+export function SectionCard({ title, subtitle, actions, children, className = "", variant = "" }) {
   return (
-    <section className={`cb-section-card ${className}`.trim()}>
+    <section className={`cb-section-card ${variant ? `cb-section-card--${variant}` : ""} ${className}`.trim()}>
       {(title || actions) && (
         <div className="cb-section-card-header">
           <div>
@@ -129,9 +129,9 @@ export function GradientMetricCard({ label, value, icon, meta, gradient = "blue-
   );
 }
 
-export function EmptyState({ title = "Nothing here yet", description, action }) {
+export function EmptyState({ title = "Nothing here yet", description, action, variant = "" }) {
   return (
-    <div className="cb-empty-state">
+    <div className={`cb-empty-state ${variant ? `cb-empty-state--${variant}` : ""}`.trim()}>
       <h3>{title}</h3>
       {description && <p>{description}</p>}
       {action && <div style={{ marginTop: 6 }}>{action}</div>}

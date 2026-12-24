@@ -541,7 +541,8 @@ export default function Organizations() {
                           <strong>{proposal.name} · {proposal.clientName}</strong>
                           <span>{proposal.description}</span>
                           <small>Quotation: {proposal.currency} {proposal.quotation} · {new Date(proposal.startDate).toLocaleDateString()}–{new Date(proposal.expectedCompletionDate).toLocaleDateString()}</small>
-                          <small>Submitted by {proposal.submittedBy?.name || "Business Management"} · {proposal.status.replace(/_/g, " ")}</small>
+                          <small>Submitted by {proposal.submittedBy?.name || "Business Management"}</small>
+                          <span className={`status-badge ${proposal.status}`}>{proposal.status.replace(/_/g, " ")}</span>
                           {proposal.decision?.note && <small>CEO note: {proposal.decision.note}</small>}
                         </div>
                       </div>

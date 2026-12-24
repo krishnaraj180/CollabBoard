@@ -122,7 +122,7 @@ export default function SprintPanel({ projectId, sprints, loading, canManage, on
         </form>
       )}
 
-      {loading && <div className="skeleton" aria-label="Loading sprints" />}
+      {loading && <div className="skeleton" role="status" aria-label="Loading sprints" />}
       {!loading && sprints.length === 0 && <div className="empty">No sprints yet.</div>}
       <div className="sprint-list">
         {!loading && sprints.map((sprint) => (

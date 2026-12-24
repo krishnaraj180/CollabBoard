@@ -60,7 +60,7 @@ export default function Home() {
         <button className="btn">Create workspace</button>
       </form>
       {error && <div className="error" role="alert">{error}</div>}
-      {loading && <div className="skeleton" />}
+      {loading && <div className="skeleton" role="status" aria-label="Loading workspaces" />}
       {!loading && workspaces.length === 0 && <div className="empty">No workspaces yet. Create one to open boards and chat.</div>}
       <div className="grid-cards">
         {workspaces.map((ws) => {

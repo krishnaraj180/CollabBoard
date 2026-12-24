@@ -108,7 +108,7 @@ export default function AppShell({ children }) {
   return (
     <div className="app">
       {menu && <div className="scrim" onClick={() => setMenu(false)} aria-hidden="true" />}
-      <aside className={`sidebar ${menu ? "open" : ""}`} aria-label="Main navigation">
+      <aside id="app-sidebar" className={`sidebar ${menu ? "open" : ""}`} aria-label="Main navigation">
         <Link className="brand" href="/app">
           <Logo />
         </Link>
@@ -216,7 +216,7 @@ export default function AppShell({ children }) {
         )}
         {authError && <div className="banner offline" role="alert">{authError}</div>}
         <header className="appbar">
-          <button className="btn secondary icon-btn menu-btn" onClick={() => setMenu(true)} aria-label="Open menu">
+          <button className="btn secondary icon-btn menu-btn" onClick={() => setMenu(true)} aria-label="Open menu" aria-expanded={menu} aria-controls="app-sidebar">
             ☰
           </button>
           <Link className="appbar-title" href="/app">

@@ -149,7 +149,7 @@ export default function Workspace() {
   return (
     <AppShell workspaceId={workspaceId} channels={channels}>
       {error && <div className="error" role="alert">{error}</div>}
-      {loading && <div className="skeleton" />}
+      {loading && <div className="skeleton" role="status" aria-label="Loading workspace dashboard" />}
       {workspace && dash && (
         <>
           <div className="page-head">
