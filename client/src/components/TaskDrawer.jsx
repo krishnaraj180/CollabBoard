@@ -164,7 +164,7 @@ export default function TaskDrawer({ projectId, task, columns, members, tasks = 
           </button>
         </div>
 
-        {error && <div className="error">{error}</div>}
+        {error && <div className="error" role="alert">{error}</div>}
 
         <div className="drawer-grid">
           <label className="field">

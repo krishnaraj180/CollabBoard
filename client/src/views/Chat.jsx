@@ -128,7 +128,7 @@ export default function Chat() {
       <div className="chat">
         <div className="messages" ref={scroller}>
           {!loading && messages.length > 0 && <button type="button" className="link-btn load-older" onClick={loadOlder}>Load older messages</button>}
-          {loading && <div className="skeleton" />}
+          {loading && <div className="skeleton" role="status" aria-label="Loading messages" />}
           {!loading && messages.length === 0 && <div className="empty">No messages yet. Say hello 👋</div>}
           {messages.map((m, i) => {
             const mine = (m.sender?._id || m.sender?.id) === myId;

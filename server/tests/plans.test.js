@@ -5,7 +5,18 @@ describe("plan definitions", () => {
     expect(PLAN_DEFINITIONS.map((plan) => plan.key)).toEqual(["free", "pro", "business", "enterprise"]);
     for (const plan of PLAN_DEFINITIONS) {
       expect(plan.name).toBeTruthy();
-      expect(Object.keys(plan.limits).sort()).toEqual(["auditRetentionDays", "automations", "customWorkflows", "projects", "seats", "storageBytes"]);
+      expect(Object.keys(plan.limits).sort()).toEqual([
+        "aiRequestsPerPeriod",
+        "auditRetentionDays",
+        "automations",
+        "customWorkflows",
+        "departments",
+        "locations",
+        "projects",
+        "seats",
+        "storageBytes",
+        "workspaces",
+      ]);
       expect(Array.isArray(plan.features)).toBe(true);
     }
   });

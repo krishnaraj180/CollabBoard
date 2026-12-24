@@ -2,7 +2,9 @@ const os = require("os");
 const path = require("path");
 
 const MONGO_VERSION = "7.0.24";
-const TEST_ROOT = path.join(os.tmpdir(), "collabboard-mongodb-test-runs");
+// Keep transient database files on the workspace drive when configured. This
+// avoids Windows temp-volume exhaustion while keeping the test database isolated.
+const TEST_ROOT = path.resolve(process.env.COLLABBOARD_TEST_ROOT || path.join(__dirname, "..", ".test-mongodb"));
 const DOWNLOAD_DIR = process.env.MONGOMS_DOWNLOAD_DIR || path.join(os.tmpdir(), "collabboard-mongodb-memory-server", MONGO_VERSION);
 const STATE_FILE = path.join(os.tmpdir(), `collabboard-mongodb-memory-server-${process.pid}.json`);
 const STARTUP_TIMEOUT_MS = 60_000;

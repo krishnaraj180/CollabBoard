@@ -7,7 +7,8 @@
     "dev": "node --max-old-space-size=4096 ./node_modules/next/dist/bin/next dev --webpack",
     "build": "node --max-old-space-size=4096 ./node_modules/next/dist/bin/next build",
     "start": "next start",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "test:ui": "node --test tests/ui-contracts.test.mjs"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",

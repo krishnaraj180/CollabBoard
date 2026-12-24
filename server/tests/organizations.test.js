@@ -7,6 +7,7 @@ const Task = require("../src/models/Task");
 const User = require("../src/models/User");
 const Role = require("../src/models/Role");
 const OrganizationMembership = require("../src/models/OrganizationMembership");
+const Subscription = require("../src/models/Subscription");
 
 describe("organizations", () => {
   let app;
@@ -108,6 +109,10 @@ describe("organizations", () => {
     const branchMember = branchMemberRes.headers["set-cookie"][0];
     const organization = await createOrganization(ceo, "Kyro Projects");
     const organizationId = organization.body.organization._id;
+    await Subscription.updateOne(
+      { organizationId },
+      { $set: { "entitlementOverrides.limits.locations": 3 } }
+    );
 
     const bengaluruWorkspace = await request(app).post("/api/workspaces").set("Cookie", locationOwner)
       .send({ name: "Bengaluru" });
@@ -262,6 +267,10 @@ describe("organizations", () => {
     const lead = leadRes.headers["set-cookie"][0];
     const organization = await createOrganization(admin);
     const id = organization.body.organization._id;
+    await Subscription.updateOne(
+      { organizationId: id },
+      { $set: { "entitlementOverrides.limits": { departments: 13 } } }
+    );
     await request(app).post(`/api/organizations/${id}/invitations`).set("Cookie", admin)
       .send({ email: "dept-lead@example.com", role: "team_lead" });
     const token = await invitationToken(leadRes.body.user._id);

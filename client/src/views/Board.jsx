@@ -545,7 +545,7 @@ export default function Board() {
           {error} <button className="link-btn" onClick={() => setError("")}>Dismiss</button>
         </div>
       )}
-      {loading && <div className="skeleton" />}
+      {loading && <div className="skeleton" role="status" aria-label="Loading project" />}
       {project && stats && (
         <>
           <div className="crumbs">

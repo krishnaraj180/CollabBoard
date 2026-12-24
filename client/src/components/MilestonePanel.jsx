@@ -119,7 +119,7 @@ export default function MilestonePanel({ projectId, milestones, loading, canMana
         </form>
       )}
 
-      {loading && <div className="skeleton" aria-label="Loading milestones" />}
+      {loading && <div className="skeleton" role="status" aria-label="Loading milestones" />}
       {!loading && milestones.length === 0 && <div className="empty">No project milestones yet.</div>}
       <div className="milestone-list">
         {!loading && milestones.map((milestone) => (
